@@ -2,10 +2,13 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { requireId, requireNonNegativeInt } from "@/lib/validation";
 
 // Get all products with their variants and stock info (for the stock page)
 export async function getProductsWithVariantsStock() {
   try {
+    await requireAdmin();
     const products = await prisma.product.findMany({
       select: {
         id: true,
@@ -32,8 +35,9 @@ export async function getProductsWithVariantsStock() {
 // Get variants for a specific product (used in Add Stock dialog)
 export async function getVariantsByProductId(productId: string) {
   try {
+    await requireAdmin();
     const variants = await prisma.productVariant.findMany({
-      where: { prodId: productId },
+      where: { prodId: requireId(productId, "productId") },
       include: {
         stock: true,
       },
@@ -49,20 +53,24 @@ export async function getVariantsByProductId(productId: string) {
 // Update stock quantity for a single variant
 export async function updateStockQty(variantId: string, qty: number) {
   try {
+    await requireAdmin();
+    const id = requireId(variantId, "variantId");
+    const quantity = requireNonNegativeInt(qty, "qty");
+
     const existingStock = await prisma.stock.findUnique({
-      where: { prodVariantId: variantId },
+      where: { prodVariantId: id },
     });
 
     if (existingStock) {
       await prisma.stock.update({
-        where: { prodVariantId: variantId },
-        data: { qty },
+        where: { prodVariantId: id },
+        data: { qty: quantity },
       });
     } else {
       await prisma.stock.create({
         data: {
-          qty,
-          prodVariantId: variantId,
+          qty: quantity,
+          prodVariantId: id,
         },
       });
     }
@@ -80,7 +88,16 @@ export async function bulkUpdateStock(
   updates: { variantId: string; qty: number }[]
 ) {
   try {
-    for (const update of updates) {
+    await requireAdmin();
+    if (!Array.isArray(updates)) {
+      throw new Error("Invalid updates");
+    }
+    const normalized = updates.map((update) => ({
+      variantId: requireId(update.variantId, "variantId"),
+      qty: requireNonNegativeInt(update.qty, "qty"),
+    }));
+
+    for (const update of normalized) {
       const existingStock = await prisma.stock.findUnique({
         where: { prodVariantId: update.variantId },
       });
@@ -111,8 +128,9 @@ export async function bulkUpdateStock(
 // Delete stock for a variant (sets it to no stock record)
 export async function deleteStock(variantId: string) {
   try {
+    await requireAdmin();
     await prisma.stock.deleteMany({
-      where: { prodVariantId: variantId },
+      where: { prodVariantId: requireId(variantId, "variantId") },
     });
 
     revalidatePath("/stock");

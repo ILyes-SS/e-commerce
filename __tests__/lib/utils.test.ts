@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cn } from "@/lib/utils";
+import { cn, safeJsonLd } from "@/lib/utils";
 
 describe("cn utility", () => {
   it("should merge class names", () => {
@@ -32,5 +32,33 @@ describe("cn utility", () => {
 
   it("should handle array inputs via clsx", () => {
     expect(cn(["a", "b"], "c")).toBe("a b c");
+  });
+});
+
+describe("safeJsonLd", () => {
+  it("produces valid JSON for normal values", () => {
+    const out = safeJsonLd({ name: "Shoe", price: 100 });
+    expect(JSON.parse(out)).toEqual({ name: "Shoe", price: 100 });
+  });
+
+  it("escapes < > & so a payload cannot break out of a <script> tag", () => {
+    const out = safeJsonLd({
+      name: "</script><script>alert(1)</script>",
+    });
+    expect(out).not.toContain("</script>");
+    expect(out).not.toContain("<script>");
+    expect(out).toContain("\\u003c");
+    // Still parses back to the original string.
+    expect(JSON.parse(out).name).toBe("</script><script>alert(1)</script>");
+  });
+
+  it("escapes U+2028 and U+2029 line separators", () => {
+    const ls = String.fromCharCode(0x2028);
+    const ps = String.fromCharCode(0x2029);
+    const text = `a${ls}b${ps}c`;
+    const out = safeJsonLd({ text });
+    expect(out).toContain("\\u2028");
+    expect(out).toContain("\\u2029");
+    expect(JSON.parse(out).text).toBe(text);
   });
 });

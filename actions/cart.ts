@@ -1,19 +1,40 @@
 "use server";
 
 import prisma from "@/lib/prisma";
-import { CartItem, CartWithItems } from "@/types";
+import { CartWithItems } from "@/types";
+import { getUser } from "@/lib/supabase/server";
+import { ensureDbUser } from "@/lib/auth";
+import { requireId, requirePositiveInt } from "@/lib/validation";
 
-export async function getCartWithItems(
-  userId: string | undefined
-): Promise<CartWithItems | null> {
-  if (!userId) {
-    return null;
-  }
+/**
+ * Resolve (and lazily create) the caller's OWN cart id from the session.
+ * Returns null for guests (their cart lives only in the client store). Because
+ * the cart is always looked up by the authenticated user id, a caller can never
+ * read or mutate another user's cart.
+ */
+async function getSessionCartId(): Promise<string | null> {
+  const user = await getUser();
+  if (!user) return null;
+  await ensureDbUser(user);
+  const cart = await prisma.cart.upsert({
+    where: { userId: user.id },
+    update: {},
+    create: { userId: user.id },
+    select: { id: true },
+  });
+  return cart.id;
+}
+
+export async function getCartWithItems(): Promise<CartWithItems | null> {
   try {
+    const user = await getUser();
+    if (!user) return null;
+    await ensureDbUser(user);
+
     const cart = await prisma.cart.upsert({
-      where: { userId },
+      where: { userId: user.id },
       update: {},
-      create: { userId },
+      create: { userId: user.id },
       include: {
         items: {
           include: {
@@ -31,77 +52,60 @@ export async function getCartWithItems(
     return cart as unknown as CartWithItems; // Type assertion needed due to Prisma's generated types
   } catch (error) {
     console.error("Error getting cart with items:", error);
-    throw error;
+    return null;
   }
 }
 
-export async function createCart() {}
-
-export async function addToCartDb(
-  cartId: string | undefined,
-  cartItem: CartItem
-) {
+export async function addToCartDb(variantId: string, quantity = 1) {
   try {
+    const cartId = await getSessionCartId();
     if (!cartId) {
-      return { success: true };
+      return { success: true }; // guest: cart is client-side only
     }
-    if (!cartItem.id) {
-      throw new Error("Product variant ID is required");
-    }
-    const item = await prisma.cartItem.create({
-      data: {
-        quantity: cartItem.quantity,
-        productVariant: {
-          connect: {
-            id: cartItem.id,
-          },
-        },
-        cart: {
-          connect: {
-            id: cartId,
-          },
-        },
-      },
+    const id = requireId(variantId, "variantId");
+    const qty = requirePositiveInt(quantity, "quantity", { max: 1000 });
+
+    // Respect the @@unique([cartId, prodVariantId]) constraint: adding an
+    // existing variant increments instead of failing.
+    const item = await prisma.cartItem.upsert({
+      where: { cartId_prodVariantId: { cartId, prodVariantId: id } },
+      update: { quantity: { increment: qty } },
+      create: { cartId, prodVariantId: id, quantity: qty },
     });
     return { success: true, item };
   } catch (error) {
-    console.log(error);
-    return { success: false, error: error };
+    console.error("Error adding to cart:", error);
+    return { success: false, error: "Failed to add to cart" };
   }
 }
 
-export async function removeFromCart() {}
-
-export async function clearCartDb(cartId: string | undefined) {
+export async function clearCartDb() {
   try {
+    const cartId = await getSessionCartId();
     if (!cartId) {
       return { success: true };
     }
     await prisma.cartItem.deleteMany({
-      where: {
-        cartId,
-      },
+      where: { cartId },
     });
     return { success: true };
   } catch (error) {
-    console.log(error);
-    return { success: false, error: error };
+    console.error("Error clearing cart:", error);
+    return { success: false, error: "Failed to clear cart" };
   }
 }
-export async function decreaseItemQuantityDb(
-  variantId: string,
-  cartId: string
-) {
+
+export async function decreaseItemQuantityDb(variantId: string) {
   try {
-    if (!variantId) {
-      throw new Error("Product variant ID is required");
-    }
+    const cartId = await getSessionCartId();
     if (!cartId) {
       return { success: true };
     }
-    let item = await prisma.cartItem.updateManyAndReturn({
+    const id = requireId(variantId, "variantId");
+
+    const items = await prisma.cartItem.updateManyAndReturn({
       where: {
-        prodVariantId: variantId,
+        prodVariantId: id,
         cartId,
       },
       data: {
@@ -110,30 +114,28 @@ export async function decreaseItemQuantityDb(
         },
       },
     });
-    if (item[0].quantity <= 0) {
-      await removeCartItemDb(item[0].prodVariantId, item[0].cartId);
+    if (items.length > 0 && items[0].quantity <= 0) {
+      await removeCartItemDb(id);
     }
-    return { success: true, item };
+    return { success: true };
   } catch (error) {
-    console.log(error);
-    return { success: false, error: error };
+    console.error("Error decreasing item quantity:", error);
+    return { success: false, error: "Failed to update cart" };
   }
 }
-export async function increaseItemQuantityDb(
-  variantId: string,
-  cartId: string
-) {
+
+export async function increaseItemQuantityDb(variantId: string) {
   try {
-    if (!variantId) {
-      throw new Error("Product variant ID is required");
-    }
+    const cartId = await getSessionCartId();
     if (!cartId) {
       return { success: true };
     }
+    const id = requireId(variantId, "variantId");
+
     await prisma.cartItem.updateMany({
       where: {
-        prodVariantId: variantId,
-        cartId: cartId,
+        prodVariantId: id,
+        cartId,
       },
       data: {
         quantity: {
@@ -143,25 +145,28 @@ export async function increaseItemQuantityDb(
     });
     return { success: true };
   } catch (error) {
-    console.log(error);
-    return { success: false, error: error };
+    console.error("Error increasing item quantity:", error);
+    return { success: false, error: "Failed to update cart" };
   }
 }
-//each cart item has one unique
-export async function removeCartItemDb(variantId: string, cartId: string) {
+
+export async function removeCartItemDb(variantId: string) {
   try {
+    const cartId = await getSessionCartId();
     if (!cartId) {
       return { success: true };
     }
+    const id = requireId(variantId, "variantId");
+
     await prisma.cartItem.deleteMany({
       where: {
-        prodVariantId: variantId,
+        prodVariantId: id,
         cartId,
       },
     });
     return { success: true };
   } catch (error) {
-    console.log(error);
-    return { success: false, error: error };
+    console.error("Error removing cart item:", error);
+    return { success: false, error: "Failed to remove item" };
   }
 }

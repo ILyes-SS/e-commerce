@@ -39,7 +39,7 @@ export type CartItemServer = {
     unit: string | null;
     stock: {
       qty: number;
-    };
+    } | null;
   };
   id: string;
   quantity: number;
@@ -60,7 +60,7 @@ export type CartStore = {
   cartItems: CartItem[];
   addToCart: (product: CartItem) => void;
   removeFromCart: (productId: string) => void;
-  getCartTotal: () => (state: any) => any;
+  getCartTotal: () => number;
   setCartItems: (cartItems: CartItem[]) => void;
   setCartId: (cartId: string | null) => void;
   increaseItemQuantity: (productId: string) => void;

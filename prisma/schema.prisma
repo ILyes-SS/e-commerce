@@ -140,12 +140,14 @@ model CartItem {
 
 // --- Orders (Permanent) ---
 model Order {
-  id     String   @id @default(uuid())
-  name   String? // Customer name (nullable for guest/incomplete orders)
-  email  String
-  phone  String
-  total  Float // Final price
-  status OrderStatus @default(PENDING)
+  id             String   @id @default(uuid())
+  name           String? // Customer name (nullable for guest/incomplete orders)
+  email          String
+  phone          String
+  total          Float // Final price (computed server-side)
+  status         OrderStatus @default(PENDING)
+  createdAt      DateTime    @default(now())
+  idempotencyKey String?     @unique // Dedupe key to make order creation idempotent
   // Relations
   wilaya     Wilaya     @relation(fields: [wilayaId], references: [id])
   wilayaId   String

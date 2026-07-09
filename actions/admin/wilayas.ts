@@ -2,6 +2,12 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import {
+  requireId,
+  requireString,
+  requireNonNegativeNumber,
+} from "@/lib/validation";
 
 export interface WilayaData {
   name: string;
@@ -10,6 +16,7 @@ export interface WilayaData {
 
 export async function getWilayasAdmin() {
   try {
+    await requireAdmin();
     const wilayas = await prisma.wilaya.findMany({
       include: {
         _count: {
@@ -27,8 +34,9 @@ export async function getWilayasAdmin() {
 
 export async function getWilayaById(id: string) {
   try {
+    await requireAdmin();
     const wilaya = await prisma.wilaya.findUnique({
-      where: { id },
+      where: { id: requireId(id) },
     });
     return { success: true, data: wilaya };
   } catch (error) {
@@ -39,10 +47,11 @@ export async function getWilayaById(id: string) {
 
 export async function createWilaya(data: WilayaData) {
   try {
+    await requireAdmin();
     const wilaya = await prisma.wilaya.create({
       data: {
-        name: data.name,
-        price: data.price,
+        name: requireString(data.name, "name", { max: 100 }),
+        price: requireNonNegativeNumber(data.price, "price"),
       },
     });
     revalidatePath("/products-management");
@@ -55,11 +64,15 @@ export async function createWilaya(data: WilayaData) {
 
 export async function updateWilaya(id: string, data: Partial<WilayaData>) {
   try {
+    await requireAdmin();
     const wilaya = await prisma.wilaya.update({
-      where: { id },
+      where: { id: requireId(id) },
       data: {
         name: data.name,
-        price: data.price,
+        price:
+          data.price !== undefined
+            ? requireNonNegativeNumber(data.price, "price")
+            : undefined,
       },
     });
     revalidatePath("/products-management");
@@ -72,8 +85,9 @@ export async function updateWilaya(id: string, data: Partial<WilayaData>) {
 
 export async function deleteWilaya(id: string) {
   try {
+    await requireAdmin();
     await prisma.wilaya.delete({
-      where: { id },
+      where: { id: requireId(id) },
     });
     revalidatePath("/products-management");
     return { success: true };

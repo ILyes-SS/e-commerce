@@ -2,6 +2,12 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import {
+  requireId,
+  requireString,
+  requireNonNegativeInt,
+} from "@/lib/validation";
 
 export interface ProductData {
   name: string;
@@ -17,6 +23,7 @@ export interface ProductData {
 
 export async function getProducts() {
   try {
+    await requireAdmin();
     const products = await prisma.product.findMany({
       include: {
         category: true,
@@ -39,8 +46,9 @@ export async function getProducts() {
 
 export async function getProductById(id: string) {
   try {
+    await requireAdmin();
     const product = await prisma.product.findUnique({
-      where: { id },
+      where: { id: requireId(id) },
       include: {
         category: true,
         brand: true,
@@ -61,17 +69,23 @@ export async function getProductById(id: string) {
 
 export async function createProduct(data: ProductData) {
   try {
+    await requireAdmin();
     const product = await prisma.product.create({
       data: {
-        name: data.name,
-        slug: data.slug,
-        image: data.image,
-        description: data.description,
+        name: requireString(data.name, "name", { max: 200 }),
+        slug: requireString(data.slug, "slug", { max: 200 }),
+        image: requireString(data.image, "image", { max: 2000 }),
+        description: requireString(data.description, "description", {
+          max: 5000,
+        }),
         weight: data.weight,
         dimension: data.dimension,
-        lowStock: data.lowStock ?? 5,
-        categoryId: data.categoryId,
-        brandId: data.brandId,
+        lowStock:
+          data.lowStock !== undefined
+            ? requireNonNegativeInt(data.lowStock, "lowStock")
+            : 5,
+        categoryId: requireId(data.categoryId, "categoryId"),
+        brandId: requireId(data.brandId, "brandId"),
       },
     });
     revalidatePath("/products-management");
@@ -84,8 +98,9 @@ export async function createProduct(data: ProductData) {
 
 export async function updateProduct(id: string, data: Partial<ProductData>) {
   try {
+    await requireAdmin();
     const product = await prisma.product.update({
-      where: { id },
+      where: { id: requireId(id) },
       data: {
         name: data.name,
         slug: data.slug,
@@ -93,7 +108,10 @@ export async function updateProduct(id: string, data: Partial<ProductData>) {
         description: data.description,
         weight: data.weight,
         dimension: data.dimension,
-        lowStock: data.lowStock,
+        lowStock:
+          data.lowStock !== undefined
+            ? requireNonNegativeInt(data.lowStock, "lowStock")
+            : undefined,
         categoryId: data.categoryId,
         brandId: data.brandId,
       },
@@ -108,8 +126,9 @@ export async function updateProduct(id: string, data: Partial<ProductData>) {
 
 export async function deleteProduct(id: string) {
   try {
+    await requireAdmin();
     await prisma.product.delete({
-      where: { id },
+      where: { id: requireId(id) },
     });
     revalidatePath("/products-management");
     return { success: true };
@@ -122,11 +141,12 @@ export async function deleteProduct(id: string) {
 // Product Images
 export async function addProductImage(productId: string, imageUrl: string, sortOrder: number) {
   try {
+    await requireAdmin();
     const image = await prisma.productImage.create({
       data: {
-        productId,
-        imageUrl,
-        sortOrder,
+        productId: requireId(productId, "productId"),
+        imageUrl: requireString(imageUrl, "imageUrl", { max: 2000 }),
+        sortOrder: requireNonNegativeInt(sortOrder, "sortOrder"),
       },
     });
     revalidatePath("/products-management");
@@ -139,8 +159,9 @@ export async function addProductImage(productId: string, imageUrl: string, sortO
 
 export async function deleteProductImage(id: string) {
   try {
+    await requireAdmin();
     await prisma.productImage.delete({
-      where: { id },
+      where: { id: requireId(id) },
     });
     revalidatePath("/products-management");
     return { success: true };

@@ -2,6 +2,12 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import {
+  requireId,
+  requireNonNegativeInt,
+  requireNonNegativeNumber,
+} from "@/lib/validation";
 
 export interface VariantData {
   price: number;
@@ -15,6 +21,7 @@ export interface VariantData {
 
 export async function getVariants() {
   try {
+    await requireAdmin();
     const variants = await prisma.productVariant.findMany({
       include: {
         product: true,
@@ -31,8 +38,9 @@ export async function getVariants() {
 
 export async function getVariantById(id: string) {
   try {
+    await requireAdmin();
     const variant = await prisma.productVariant.findUnique({
-      where: { id },
+      where: { id: requireId(id) },
       include: {
         product: true,
         stock: true,
@@ -47,17 +55,21 @@ export async function getVariantById(id: string) {
 
 export async function createVariant(data: VariantData) {
   try {
+    await requireAdmin();
     const variant = await prisma.productVariant.create({
       data: {
-        price: data.price,
-        compareAtPrice: data.compareAtPrice,
+        price: requireNonNegativeNumber(data.price, "price"),
+        compareAtPrice:
+          data.compareAtPrice != null
+            ? requireNonNegativeNumber(data.compareAtPrice, "compareAtPrice")
+            : data.compareAtPrice,
         color: data.color,
         size: data.size,
         unit: data.unit,
-        prodId: data.prodId,
+        prodId: requireId(data.prodId, "prodId"),
         stock: data.stockQty !== undefined ? {
           create: {
-            qty: data.stockQty,
+            qty: requireNonNegativeInt(data.stockQty, "stockQty"),
           },
         } : undefined,
       },
@@ -75,11 +87,19 @@ export async function createVariant(data: VariantData) {
 
 export async function updateVariant(id: string, data: Partial<VariantData>) {
   try {
+    await requireAdmin();
+    const variantId = requireId(id);
     const variant = await prisma.productVariant.update({
-      where: { id },
+      where: { id: variantId },
       data: {
-        price: data.price,
-        compareAtPrice: data.compareAtPrice,
+        price:
+          data.price !== undefined
+            ? requireNonNegativeNumber(data.price, "price")
+            : undefined,
+        compareAtPrice:
+          data.compareAtPrice != null
+            ? requireNonNegativeNumber(data.compareAtPrice, "compareAtPrice")
+            : data.compareAtPrice,
         color: data.color,
         size: data.size,
         unit: data.unit,
@@ -92,16 +112,17 @@ export async function updateVariant(id: string, data: Partial<VariantData>) {
 
     // Update stock if provided
     if (data.stockQty !== undefined) {
+      const qty = requireNonNegativeInt(data.stockQty, "stockQty");
       if (variant.stock) {
         await prisma.stock.update({
-          where: { prodVariantId: id },
-          data: { qty: data.stockQty },
+          where: { prodVariantId: variantId },
+          data: { qty },
         });
       } else {
         await prisma.stock.create({
           data: {
-            qty: data.stockQty,
-            prodVariantId: id,
+            qty,
+            prodVariantId: variantId,
           },
         });
       }
@@ -117,13 +138,15 @@ export async function updateVariant(id: string, data: Partial<VariantData>) {
 
 export async function deleteVariant(id: string) {
   try {
+    await requireAdmin();
+    const variantId = requireId(id);
     // Delete stock first (if exists)
     await prisma.stock.deleteMany({
-      where: { prodVariantId: id },
+      where: { prodVariantId: variantId },
     });
-    
+
     await prisma.productVariant.delete({
-      where: { id },
+      where: { id: variantId },
     });
     revalidatePath("/products-management");
     return { success: true };

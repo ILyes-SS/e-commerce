@@ -2,6 +2,8 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { requireId, requireString } from "@/lib/validation";
 
 export interface CategoryData {
   title: string;
@@ -12,6 +14,7 @@ export interface CategoryData {
 
 export async function getAllCategories() {
   try {
+    await requireAdmin();
     const categories = await prisma.category.findMany({
       orderBy: { title: "asc" },
     });
@@ -24,6 +27,7 @@ export async function getAllCategories() {
 
 export async function getCategoriesTree() {
   try {
+    await requireAdmin();
     const categories = await prisma.category.findMany({
       where: { parentCategoryId: null },
       include: {
@@ -47,8 +51,9 @@ export async function getCategoriesTree() {
 
 export async function getCategoryById(id: string) {
   try {
+    await requireAdmin();
     const category = await prisma.category.findUnique({
-      where: { id },
+      where: { id: requireId(id) },
       include: {
         parentCategory: true,
         subcategories: true,
@@ -63,9 +68,10 @@ export async function getCategoryById(id: string) {
 
 export async function createCategory(data: CategoryData) {
   try {
+    await requireAdmin();
     const category = await prisma.category.create({
       data: {
-        title: data.title,
+        title: requireString(data.title, "title", { max: 200 }),
         slug: data.slug,
         image: data.image,
         parentCategoryId: data.parentCategoryId,
@@ -81,8 +87,9 @@ export async function createCategory(data: CategoryData) {
 
 export async function updateCategory(id: string, data: Partial<CategoryData>) {
   try {
+    await requireAdmin();
     const category = await prisma.category.update({
-      where: { id },
+      where: { id: requireId(id) },
       data: {
         title: data.title,
         slug: data.slug,
@@ -100,8 +107,9 @@ export async function updateCategory(id: string, data: Partial<CategoryData>) {
 
 export async function deleteCategory(id: string) {
   try {
+    await requireAdmin();
     await prisma.category.delete({
-      where: { id },
+      where: { id: requireId(id) },
     });
     revalidatePath("/products-management");
     return { success: true };

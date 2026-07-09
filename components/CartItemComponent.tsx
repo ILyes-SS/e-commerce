@@ -24,15 +24,15 @@ const CartItemComponent = ({
 }) => {
   async function handleIncrease() {
     increaseItemQuantity(item.id);
-    await increaseItemQuantityDb(item.prodVariantId, item.cartId);
+    await increaseItemQuantityDb(item.prodVariantId);
   }
   async function handleDecrease() {
     decreaseItemQuantity(item.id);
-    await decreaseItemQuantityDb(item.prodVariantId, item.cartId);
+    await decreaseItemQuantityDb(item.prodVariantId);
   }
   async function handleRemove() {
     removeFromCart(item.id);
-    await removeCartItemDb(item.prodVariantId, item.cartId);
+    await removeCartItemDb(item.prodVariantId);
   }
   return (
     <div className="flex gap-4 items-center border-b pb-4">

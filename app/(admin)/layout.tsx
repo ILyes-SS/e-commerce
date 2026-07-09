@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import "../globals.css";
 import { Nunito, Quicksand } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
+import { getAdminUser } from "@/lib/auth";
 
 const nunito = Nunito({
   subsets: ["latin"],
@@ -22,11 +24,18 @@ export const metadata: Metadata = {
   description: "Manage your e-commerce products",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Authoritative gate for the entire (admin) route group: /dashboard,
+  // /orders, /stock, and /products-management. Non-admins never render.
+  const admin = await getAdminUser();
+  if (!admin) {
+    redirect("/");
+  }
+
   return (
     <html lang="en" className={`${nunito.variable} ${quicksand.variable}`}>
       <body className="antialiased font-sans bg-background">

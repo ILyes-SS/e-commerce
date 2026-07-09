@@ -1,6 +1,29 @@
 import { NextResponse } from "next/server";
 // The client you created from the Server-Side Auth instructions
 import { createClient } from "@/lib/supabase/server";
+import { ensureDbUser } from "@/lib/auth";
+
+/**
+ * Only honour an `X-Forwarded-Host` that matches the configured site host.
+ * The header is attacker-controllable, so using it verbatim to build the
+ * post-login redirect would allow host-header injection / open redirect.
+ */
+function resolveRedirectBase(origin: string, forwardedHost: string | null): string {
+  if (!forwardedHost) return origin;
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  if (siteUrl) {
+    try {
+      if (new URL(siteUrl).host === forwardedHost) {
+        return `https://${forwardedHost}`;
+      }
+    } catch {
+      // fall through to origin
+    }
+  }
+  // Not on the allowlist — fall back to the request origin.
+  return origin;
+}
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -14,18 +37,27 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      const forwardedHost = request.headers.get("x-forwarded-host"); // original origin before load balancer
+      // Provision the Prisma User row so role checks and Order FKs line up.
+      if (data.user) {
+        try {
+          await ensureDbUser(data.user);
+        } catch (provisionError) {
+          console.error("Failed to provision user:", provisionError);
+        }
+      }
+
       const isLocalEnv = process.env.NODE_ENV === "development";
       if (isLocalEnv) {
-        // we can be sure that there is no load balancer in between, so no need to watch for X-Forwarded-Host
-        return NextResponse.redirect(`${origin}${next}`);
-      } else if (forwardedHost) {
-        return NextResponse.redirect(`https://${forwardedHost}${next}`);
-      } else {
+        // No load balancer locally, so no need to watch for X-Forwarded-Host.
         return NextResponse.redirect(`${origin}${next}`);
       }
+      const base = resolveRedirectBase(
+        origin,
+        request.headers.get("x-forwarded-host")
+      );
+      return NextResponse.redirect(`${base}${next}`);
     }
   }
 

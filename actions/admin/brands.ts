@@ -2,6 +2,8 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { requireId, requireString } from "@/lib/validation";
 
 export interface BrandData {
   title: string;
@@ -10,6 +12,7 @@ export interface BrandData {
 
 export async function getBrands() {
   try {
+    await requireAdmin();
     const brands = await prisma.brand.findMany({
       include: {
         category: true,
@@ -28,8 +31,9 @@ export async function getBrands() {
 
 export async function getBrandById(id: string) {
   try {
+    await requireAdmin();
     const brand = await prisma.brand.findUnique({
-      where: { id },
+      where: { id: requireId(id) },
       include: {
         category: true,
       },
@@ -43,8 +47,9 @@ export async function getBrandById(id: string) {
 
 export async function getBrandsByCategory(categoryId: string) {
   try {
+    await requireAdmin();
     const brands = await prisma.brand.findMany({
-      where: { categoryId },
+      where: { categoryId: requireId(categoryId, "categoryId") },
       orderBy: { title: "asc" },
     });
     return { success: true, data: brands };
@@ -56,10 +61,11 @@ export async function getBrandsByCategory(categoryId: string) {
 
 export async function createBrand(data: BrandData) {
   try {
+    await requireAdmin();
     const brand = await prisma.brand.create({
       data: {
-        title: data.title,
-        categoryId: data.categoryId,
+        title: requireString(data.title, "title", { max: 200 }),
+        categoryId: requireId(data.categoryId, "categoryId"),
       },
     });
     revalidatePath("/products-management");
@@ -72,8 +78,9 @@ export async function createBrand(data: BrandData) {
 
 export async function updateBrand(id: string, data: Partial<BrandData>) {
   try {
+    await requireAdmin();
     const brand = await prisma.brand.update({
-      where: { id },
+      where: { id: requireId(id) },
       data: {
         title: data.title,
         categoryId: data.categoryId,
@@ -89,8 +96,9 @@ export async function updateBrand(id: string, data: Partial<BrandData>) {
 
 export async function deleteBrand(id: string) {
   try {
+    await requireAdmin();
     await prisma.brand.delete({
-      where: { id },
+      where: { id: requireId(id) },
     });
     revalidatePath("/products-management");
     return { success: true };

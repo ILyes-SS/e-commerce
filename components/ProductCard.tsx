@@ -26,12 +26,14 @@ const ProductCard = ({
         <h1 className="text-xl font-heading">{product.name}</h1>
         <div className="flex items-center">
           <div>
-            {defaultVariant.compareAtPrice && (
+            {defaultVariant?.compareAtPrice && (
               <p className="text-lg font-semibold line-through">
                 {defaultVariant.compareAtPrice}DA
               </p>
             )}
-            <p className="text-lg font-semibold">{defaultVariant.price}DA</p>
+            {defaultVariant && (
+              <p className="text-lg font-semibold">{defaultVariant.price}DA</p>
+            )}
           </div>
           <CircleArrowDown className="ml-auto text-brown-200 -rotate-120" />
         </div>

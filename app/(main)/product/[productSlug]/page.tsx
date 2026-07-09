@@ -7,6 +7,7 @@ import SimilarProducts from "@/components/SimilarProducts";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { safeJsonLd } from "@/lib/utils";
 
 type Props = { params: Promise<{ productSlug: string }> };
 
@@ -92,7 +93,7 @@ const page = async ({ params }: Props) => {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
       <div className="flex py-10 px-6 items-center flex-col gap-10">
         <div className="flex gap-10">

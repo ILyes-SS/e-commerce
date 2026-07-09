@@ -10,7 +10,7 @@ export default async function HistoryPage() {
     redirect("/auth/login");
   }
 
-  const orders = await getUserOrders(user.id, user.email);
+  const orders = await getUserOrders();
 
   return (
     <div className="container mx-auto py-8 px-4">

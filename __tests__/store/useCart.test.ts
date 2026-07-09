@@ -51,14 +51,33 @@ describe("useCart Store", () => {
       expect(useCart.getState().cartId).toBe("existing-cart");
     });
 
-    it("should add multiple items", () => {
-      const item1 = createCartItem({ id: "v1", title: "Product 1" });
-      const item2 = createCartItem({ id: "v2", title: "Product 2" });
+    it("should add multiple distinct items", () => {
+      const item1 = createCartItem({
+        id: "v1",
+        title: "Product 1",
+        prodVariantId: "pv-1",
+      });
+      const item2 = createCartItem({
+        id: "v2",
+        title: "Product 2",
+        prodVariantId: "pv-2",
+      });
 
       useCart.getState().addToCart(item1);
       useCart.getState().addToCart(item2);
 
       expect(useCart.getState().cartItems).toHaveLength(2);
+    });
+
+    it("should merge quantities when the same variant is added twice", () => {
+      const item = createCartItem({ prodVariantId: "pv-1", quantity: 1 });
+
+      useCart.getState().addToCart(item);
+      useCart.getState().addToCart({ ...item, quantity: 2 });
+
+      const state = useCart.getState();
+      expect(state.cartItems).toHaveLength(1);
+      expect(state.cartItems[0].quantity).toBe(3);
     });
   });
 
@@ -203,19 +222,19 @@ describe("useCart Store", () => {
   // --- getCartTotal ---
   describe("getCartTotal", () => {
     it("should return 0 for empty cart", () => {
-      const totalFn = useCart.getState().getCartTotal();
-      const result = totalFn({ cartItems: [] });
-      expect(result).toBe(0);
+      expect(useCart.getState().getCartTotal()).toBe(0);
     });
 
-    it("should sum all item prices", () => {
-      const items = [
-        createCartItem({ price: 500 }),
-        createCartItem({ price: 1500 }),
-      ];
-      const totalFn = useCart.getState().getCartTotal();
-      const result = totalFn({ cartItems: items });
-      expect(result).toBe(2000);
+    it("should sum price * quantity across items", () => {
+      useCart.setState({
+        cartItems: [
+          createCartItem({ id: "a", prodVariantId: "pa", price: 500, quantity: 2 }),
+          createCartItem({ id: "b", prodVariantId: "pb", price: 1500, quantity: 1 }),
+        ],
+      });
+
+      // 500*2 + 1500*1 = 2500
+      expect(useCart.getState().getCartTotal()).toBe(2500);
     });
   });
 });

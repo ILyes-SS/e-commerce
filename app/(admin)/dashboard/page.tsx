@@ -39,11 +39,12 @@ async function getDashboardStats() {
   // Get today's orders
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  
+
   const todayOrders = await prisma.order.count({
     where: {
-      // Note: You might need to add createdAt field to Order model
-      // For now, we'll use a placeholder
+      createdAt: {
+        gte: today,
+      },
     },
   });
 
@@ -51,7 +52,7 @@ async function getDashboardStats() {
   const recentOrders = await prisma.order.findMany({
     take: 10,
     orderBy: {
-      id: 'desc',
+      createdAt: 'desc',
     },
     include: {
       wilaya: true,
@@ -70,6 +71,7 @@ async function getDashboardStats() {
   return {
     totalRevenue: totalRevenue._sum.total || 0,
     totalOrders,
+    todayOrders,
     totalProducts,
     lowStockProducts,
     recentOrders,

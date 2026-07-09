@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import prismaMock from "../mocks/prisma";
 import "../mocks/next-cache";
+import { mockGetUser } from "../mocks/auth";
 
 import {
   getCartWithItems,
@@ -14,35 +15,23 @@ import {
 describe("Cart Server Actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Default: a logged-in user whose cart resolves to "cart-1".
+    prismaMock.cart.upsert.mockResolvedValue({ id: "cart-1" });
   });
 
   // --- getCartWithItems ---
   describe("getCartWithItems", () => {
-    it("should return null when userId is undefined", async () => {
-      const result = await getCartWithItems(undefined);
+    it("should return null for guests", async () => {
+      mockGetUser.mockResolvedValueOnce(null);
+      const result = await getCartWithItems();
       expect(result).toBeNull();
     });
 
-    it("should upsert and return cart with items", async () => {
-      const mockCart = {
-        id: "cart-1",
-        userId: "user-1",
-        items: [
-          {
-            id: "ci-1",
-            quantity: 2,
-            cartId: "cart-1",
-            productVariant: {
-              id: "pv-1",
-              product: { id: "p-1", name: "Test" },
-              stock: { qty: 10 },
-            },
-          },
-        ],
-      };
-      prismaMock.cart.upsert.mockResolvedValue(mockCart);
+    it("should upsert and return the session user's cart", async () => {
+      const mockCart = { id: "cart-1", userId: "user-1", items: [] };
+      prismaMock.cart.upsert.mockResolvedValueOnce(mockCart);
 
-      const result = await getCartWithItems("user-1");
+      const result = await getCartWithItems();
 
       expect(prismaMock.cart.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -53,85 +42,45 @@ describe("Cart Server Actions", () => {
       expect(result).toEqual(mockCart);
     });
 
-    it("should throw when prisma errors", async () => {
-      prismaMock.cart.upsert.mockRejectedValue(new Error("DB error"));
-
-      await expect(getCartWithItems("user-1")).rejects.toThrow("DB error");
+    it("should return null when prisma errors", async () => {
+      prismaMock.cart.upsert.mockRejectedValueOnce(new Error("DB error"));
+      const result = await getCartWithItems();
+      expect(result).toBeNull();
     });
   });
 
   // --- addToCartDb ---
   describe("addToCartDb", () => {
-    it("should create a cart item successfully", async () => {
+    it("should upsert the cart item for a logged-in user", async () => {
       const mockItem = { id: "ci-1", quantity: 1, cartId: "cart-1" };
-      prismaMock.cartItem.create.mockResolvedValue(mockItem);
+      prismaMock.cartItem.upsert.mockResolvedValue(mockItem);
 
-      const cartItem = {
-        id: "pv-1",
-        title: "Test",
-        image: "/test.png",
-        quantity: 1,
-        price: 1000,
-        size: "M",
-        color: "red",
-        stockQty: 10,
-        prodVariantId: "pv-1",
-        cartId: "cart-1",
-      };
-
-      const result = await addToCartDb("cart-1", cartItem);
+      const result = await addToCartDb("pv-1", 1);
 
       expect(result.success).toBe(true);
       expect(result.item).toEqual(mockItem);
-      expect(prismaMock.cartItem.create).toHaveBeenCalledOnce();
+      expect(prismaMock.cartItem.upsert).toHaveBeenCalledOnce();
     });
 
-    it("should return error when cartId is undefined", async () => {
-      const cartItem = {
-        id: "pv-1",
-        title: "Test",
-        image: "/test.png",
-        quantity: 1,
-        price: 1000,
-        size: null,
-        color: null,
-        stockQty: 10,
-        prodVariantId: "pv-1",
-        cartId: "cart-1",
-      };
-
-      const result = await addToCartDb(undefined, cartItem);
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBeDefined();
+    it("should no-op for guests (no DB write)", async () => {
+      mockGetUser.mockResolvedValueOnce(null);
+      const result = await addToCartDb("pv-1", 1);
+      expect(result.success).toBe(true);
+      expect(prismaMock.cartItem.upsert).not.toHaveBeenCalled();
     });
 
-    it("should return error when cartItem.id is empty", async () => {
-      const cartItem = {
-        id: "",
-        title: "Test",
-        image: "/test.png",
-        quantity: 1,
-        price: 1000,
-        size: null,
-        color: null,
-        stockQty: 10,
-        prodVariantId: "pv-1",
-        cartId: "cart-1",
-      };
-
-      const result = await addToCartDb("cart-1", cartItem);
-
+    it("should return error for an invalid variant id", async () => {
+      const result = await addToCartDb("", 1);
       expect(result.success).toBe(false);
     });
   });
 
   // --- clearCartDb ---
   describe("clearCartDb", () => {
-    it("should delete all cart items for given cartId", async () => {
+    it("should delete all items in the session cart", async () => {
       prismaMock.cartItem.deleteMany.mockResolvedValue({ count: 3 });
 
-      const result = await clearCartDb("cart-1");
+      const result = await clearCartDb();
 
       expect(result.success).toBe(true);
       expect(prismaMock.cartItem.deleteMany).toHaveBeenCalledWith({
@@ -139,19 +88,20 @@ describe("Cart Server Actions", () => {
       });
     });
 
-    it("should return error when cartId is undefined", async () => {
-      const result = await clearCartDb(undefined);
-
-      expect(result.success).toBe(false);
+    it("should no-op for guests", async () => {
+      mockGetUser.mockResolvedValueOnce(null);
+      const result = await clearCartDb();
+      expect(result.success).toBe(true);
+      expect(prismaMock.cartItem.deleteMany).not.toHaveBeenCalled();
     });
   });
 
   // --- increaseItemQuantityDb ---
   describe("increaseItemQuantityDb", () => {
-    it("should increment quantity for the variant", async () => {
+    it("should increment quantity within the session cart", async () => {
       prismaMock.cartItem.updateMany.mockResolvedValue({ count: 1 });
 
-      const result = await increaseItemQuantityDb("pv-1", "cart-1");
+      const result = await increaseItemQuantityDb("pv-1");
 
       expect(result.success).toBe(true);
       expect(prismaMock.cartItem.updateMany).toHaveBeenCalledWith({
@@ -161,12 +111,7 @@ describe("Cart Server Actions", () => {
     });
 
     it("should return error when variantId is empty", async () => {
-      const result = await increaseItemQuantityDb("", "cart-1");
-      expect(result.success).toBe(false);
-    });
-
-    it("should return error when cartId is empty", async () => {
-      const result = await increaseItemQuantityDb("pv-1", "");
+      const result = await increaseItemQuantityDb("");
       expect(result.success).toBe(false);
     });
   });
@@ -178,7 +123,7 @@ describe("Cart Server Actions", () => {
         { id: "ci-1", quantity: 2, prodVariantId: "pv-1", cartId: "cart-1" },
       ]);
 
-      const result = await decreaseItemQuantityDb("pv-1", "cart-1");
+      const result = await decreaseItemQuantityDb("pv-1");
 
       expect(result.success).toBe(true);
       expect(prismaMock.cartItem.updateManyAndReturn).toHaveBeenCalledWith({
@@ -193,25 +138,29 @@ describe("Cart Server Actions", () => {
       ]);
       prismaMock.cartItem.deleteMany.mockResolvedValue({ count: 1 });
 
-      await decreaseItemQuantityDb("pv-1", "cart-1");
+      await decreaseItemQuantityDb("pv-1");
 
       expect(prismaMock.cartItem.deleteMany).toHaveBeenCalledWith({
         where: { prodVariantId: "pv-1", cartId: "cart-1" },
       });
     });
 
-    it("should return error when variantId is empty", async () => {
-      const result = await decreaseItemQuantityDb("", "cart-1");
-      expect(result.success).toBe(false);
+    it("should not throw when the variant is not in the cart (empty result)", async () => {
+      prismaMock.cartItem.updateManyAndReturn.mockResolvedValue([]);
+
+      const result = await decreaseItemQuantityDb("pv-1");
+
+      expect(result.success).toBe(true);
+      expect(prismaMock.cartItem.deleteMany).not.toHaveBeenCalled();
     });
   });
 
   // --- removeCartItemDb ---
   describe("removeCartItemDb", () => {
-    it("should delete cart items matching variant and cart", async () => {
+    it("should delete matching cart items in the session cart", async () => {
       prismaMock.cartItem.deleteMany.mockResolvedValue({ count: 1 });
 
-      const result = await removeCartItemDb("pv-1", "cart-1");
+      const result = await removeCartItemDb("pv-1");
 
       expect(result.success).toBe(true);
       expect(prismaMock.cartItem.deleteMany).toHaveBeenCalledWith({
@@ -222,7 +171,7 @@ describe("Cart Server Actions", () => {
     it("should handle prisma errors gracefully", async () => {
       prismaMock.cartItem.deleteMany.mockRejectedValue(new Error("DB error"));
 
-      const result = await removeCartItemDb("pv-1", "cart-1");
+      const result = await removeCartItemDb("pv-1");
 
       expect(result.success).toBe(false);
     });

@@ -5,6 +5,7 @@ import HomeCarousel from "../../components/HomeCarousel";
 import prisma from "@/lib/prisma";
 import TrendingProducts from "@/components/TrendingProducts";
 import Location from "@/components/Location";
+import { safeJsonLd } from "@/lib/utils";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
@@ -32,7 +33,7 @@ export default async function Home() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
       <div className="flex flex-col gap-5 bg-gray-100 py-3">
         <section className="container mx-auto">

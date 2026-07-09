@@ -28,9 +28,8 @@ import MobileCategoryMenu from "./MobileCategoryMenu";
 
 const MobileHeader = async () => {
   const user = await getUser();
-  const cart: CartWithItems | null = (await getCartWithItems(
-    user?.id
-  )) as CartWithItems | null;
+  const cart: CartWithItems | null =
+    (await getCartWithItems()) as CartWithItems | null;
   const cartItems: CartItem[] =
     cart?.items?.map((item) => ({
       id: item.id,
@@ -40,7 +39,7 @@ const MobileHeader = async () => {
       price: item.productVariant.price,
       size: item.productVariant.size,
       color: item.productVariant.color,
-      stockQty: item.productVariant.stock.qty,
+      stockQty: item.productVariant.stock?.qty ?? 0,
       prodVariantId: item.productVariant.id,
       cartId: item.cartId,
     })) || [];

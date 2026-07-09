@@ -1,6 +1,5 @@
 "use client";
 export default function GlobalError({
-  error,
   reset,
 }: {
   error: Error & { digest?: string };
@@ -10,7 +9,10 @@ export default function GlobalError({
     <html>
       <body>
         <h2>Something went wrong!</h2>
-        <p>{error.message}</p>
+        <p>
+          An unexpected error occurred. Please try again, or contact support if
+          the problem persists.
+        </p>
         <button onClick={() => reset()}>Try again</button>
       </body>
     </html>

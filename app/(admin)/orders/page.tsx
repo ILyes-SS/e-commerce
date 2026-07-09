@@ -36,7 +36,7 @@ async function getOrders() {
       customer: true,
     },
     orderBy: {
-      id: "desc",
+      createdAt: "desc",
     },
   });
   return orders;

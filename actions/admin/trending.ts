@@ -2,9 +2,12 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import { requireId } from "@/lib/validation";
 
 export async function getTrendingProducts() {
   try {
+    await requireAdmin();
     const trending = await prisma.trending.findMany({
       include: {
         product: {
@@ -30,11 +33,12 @@ export async function getTrendingProducts() {
 
 export async function getAvailableProductsForTrending() {
   try {
+    await requireAdmin();
     // Get products that are not already in trending
     const trendingProdIds = await prisma.trending.findMany({
       select: { prodId: true },
     });
-    
+
     const products = await prisma.product.findMany({
       where: {
         id: {
@@ -52,9 +56,10 @@ export async function getAvailableProductsForTrending() {
 
 export async function addTrending(prodId: string) {
   try {
+    await requireAdmin();
     const trending = await prisma.trending.create({
       data: {
-        prodId,
+        prodId: requireId(prodId, "prodId"),
       },
       include: {
         product: true,
@@ -70,8 +75,9 @@ export async function addTrending(prodId: string) {
 
 export async function removeTrending(id: string) {
   try {
+    await requireAdmin();
     await prisma.trending.delete({
-      where: { id },
+      where: { id: requireId(id) },
     });
     revalidatePath("/products-management");
     return { success: true };

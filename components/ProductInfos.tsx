@@ -14,8 +14,10 @@ const ProductInfos = ({ product }: { product: ProductVariantsImagesStock }) => {
 
   //initial color and size to the first variant
   useEffect(() => {
-    setSelectedColor(product.variants[0].color);
-    setSelectedSize(product.variants[0].size);
+    const first = product.variants[0];
+    if (!first) return;
+    setSelectedColor(first.color);
+    setSelectedSize(first.size);
   }, [product.variants]);
   // when user select another color a size is selected automatically
 
@@ -37,30 +39,34 @@ const ProductInfos = ({ product }: { product: ProductVariantsImagesStock }) => {
   useEffect(() => {
     setSelectedSize(colorsSizesMap[selectedColor || ""]?.[0]);
   }, [setSelectedSize, selectedColor]);
-  const variantInCart = cartItems.find(
-    (item) => item.color === selectedColor && item.size === selectedSize
-  );
+
+  const availableQty = selectedVariant?.stock?.qty ?? 0;
+  const isOutOfStock = availableQty < 1;
+  const variantInCart = selectedVariant
+    ? cartItems.find((item) => item.prodVariantId === selectedVariant.id)
+    : undefined;
 
   async function addToCartHandler() {
+    if (!selectedVariant) return;
     const newItem = {
-      id: selectedVariant?.id!,
+      id: selectedVariant.id,
       title: product.name,
       image: product.image,
-      price: selectedVariant?.price || 0,
+      price: selectedVariant.price,
       color: selectedColor,
       size: selectedSize,
       quantity: 1,
-      stockQty: selectedVariant?.stock?.qty!,
-      prodVariantId: selectedVariant?.id!,
-      cartId: cartId!,
+      stockQty: availableQty,
+      prodVariantId: selectedVariant.id,
+      cartId: cartId ?? "",
     };
     addToCart(newItem);
-    await addToCartDb(cartId!, newItem);
+    await addToCartDb(selectedVariant.id, 1);
   }
   async function removeFromCartHandler() {
-    removeFromCart(selectedVariant?.id!);
-    // what if there wasnt a cart item
-    await removeCartItemDb(selectedVariant?.id!, cartId!);
+    if (!selectedVariant) return;
+    removeFromCart(selectedVariant.id);
+    await removeCartItemDb(selectedVariant.id);
   }
   return (
     <div className="flex flex-col gap-2">
@@ -81,9 +87,9 @@ const ProductInfos = ({ product }: { product: ProductVariantsImagesStock }) => {
       </div>
       <h2>Size</h2>
       <div className="flex gap-3">
-        {colorsSizesMap[selectedColor || ""]?.map((size) => (
+        {colorsSizesMap[selectedColor || ""]?.map((size, index) => (
           <span
-            key={size}
+            key={`${size}-${index}`}
             className={
               "rounded-full hover:border-gray-500 border-1 p-2 cursor-pointer" +
               (selectedSize === size ? " border-2 border-gray-500" : "")
@@ -95,16 +101,13 @@ const ProductInfos = ({ product }: { product: ProductVariantsImagesStock }) => {
         ))}
       </div>
       <p className="text-3xl text-bg-red-500 font-bold">
-        {selectedVariant?.price + "DA"}
+        {selectedVariant?.price !== undefined
+          ? selectedVariant.price + "DA"
+          : "—"}
       </p>
-      {selectedVariant?.stock?.qty! < 1 ? (
-        <p className="text-red-500">Out of Stock</p>
-      ) : null}
+      {isOutOfStock ? <p className="text-red-500">Out of Stock</p> : null}
       <Button
-        disabled={
-          selectedVariant?.price === undefined ||
-          selectedVariant?.stock?.qty! < 1
-        }
+        disabled={selectedVariant?.price === undefined || isOutOfStock}
         className="cursor-pointer"
         onClick={variantInCart ? removeFromCartHandler : addToCartHandler}
       >

@@ -42,7 +42,7 @@ const Cart = ({
 
   async function handleClearCart() {
     if (cartItems.length <= 0) return;
-    await clearCartDb(initialCartId!);
+    await clearCartDb();
     setCartItems([]);
   }
   return (

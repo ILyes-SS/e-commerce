@@ -2,6 +2,12 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth";
+import {
+  requireId,
+  requireString,
+  requireNonNegativeInt,
+} from "@/lib/validation";
 
 export interface CarouselSlideData {
   imageUrl: string;
@@ -10,8 +16,24 @@ export interface CarouselSlideData {
   sortOrder: number;
 }
 
+/** Only permit relative paths or http(s) URLs for slide links. */
+function sanitizeLinkUrl(linkUrl: string | null | undefined): string | null | undefined {
+  if (linkUrl == null || linkUrl === "") return linkUrl;
+  if (linkUrl.startsWith("/")) return linkUrl;
+  try {
+    const parsed = new URL(linkUrl);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return linkUrl;
+    }
+  } catch {
+    // fall through
+  }
+  throw new Error("Invalid linkUrl");
+}
+
 export async function getCarouselSlides() {
   try {
+    await requireAdmin();
     const slides = await prisma.carouselSlide.findMany({
       orderBy: { sortOrder: "asc" },
     });
@@ -24,8 +46,9 @@ export async function getCarouselSlides() {
 
 export async function getCarouselSlideById(id: string) {
   try {
+    await requireAdmin();
     const slide = await prisma.carouselSlide.findUnique({
-      where: { id },
+      where: { id: requireId(id) },
     });
     return { success: true, data: slide };
   } catch (error) {
@@ -36,12 +59,13 @@ export async function getCarouselSlideById(id: string) {
 
 export async function createCarouselSlide(data: CarouselSlideData) {
   try {
+    await requireAdmin();
     const slide = await prisma.carouselSlide.create({
       data: {
-        imageUrl: data.imageUrl,
+        imageUrl: requireString(data.imageUrl, "imageUrl", { max: 2000 }),
         title: data.title,
-        linkUrl: data.linkUrl,
-        sortOrder: data.sortOrder,
+        linkUrl: sanitizeLinkUrl(data.linkUrl),
+        sortOrder: requireNonNegativeInt(data.sortOrder, "sortOrder"),
       },
     });
     revalidatePath("/products-management");
@@ -54,13 +78,17 @@ export async function createCarouselSlide(data: CarouselSlideData) {
 
 export async function updateCarouselSlide(id: string, data: Partial<CarouselSlideData>) {
   try {
+    await requireAdmin();
     const slide = await prisma.carouselSlide.update({
-      where: { id },
+      where: { id: requireId(id) },
       data: {
         imageUrl: data.imageUrl,
         title: data.title,
-        linkUrl: data.linkUrl,
-        sortOrder: data.sortOrder,
+        linkUrl: sanitizeLinkUrl(data.linkUrl),
+        sortOrder:
+          data.sortOrder !== undefined
+            ? requireNonNegativeInt(data.sortOrder, "sortOrder")
+            : undefined,
       },
     });
     revalidatePath("/products-management");
@@ -73,8 +101,9 @@ export async function updateCarouselSlide(id: string, data: Partial<CarouselSlid
 
 export async function deleteCarouselSlide(id: string) {
   try {
+    await requireAdmin();
     await prisma.carouselSlide.delete({
-      where: { id },
+      where: { id: requireId(id) },
     });
     revalidatePath("/products-management");
     return { success: true };

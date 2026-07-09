@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import prismaMock from "../mocks/prisma";
 import "../mocks/next-cache";
+import { mockGetUser } from "../mocks/auth";
 
 import { createOrder, getWilayas, getUserOrders } from "@/actions/order";
 
@@ -11,53 +12,95 @@ describe("Order Server Actions", () => {
 
   // --- createOrder ---
   describe("createOrder", () => {
-    const validOrderData = {
+    const input = {
       name: "John Doe",
       email: "john@example.com",
       phone: "0555123456",
       wilayaId: "w-1",
-      customerId: "user-1",
       items: [
-        { prodVariantId: "pv-1", quantity: 2, priceAtPurchase: 1000 },
-        { prodVariantId: "pv-2", quantity: 1, priceAtPurchase: 2000 },
+        { prodVariantId: "pv-1", quantity: 2 },
+        { prodVariantId: "pv-2", quantity: 1 },
       ],
-      total: 4000,
     };
 
-    it("should create an order within a transaction", async () => {
-      const mockOrder = { id: "order-1", ...validOrderData, status: "PENDING" };
+    function primeHappyPath() {
+      prismaMock.order.findUnique.mockResolvedValue(null);
+      prismaMock.wilaya.findUnique.mockResolvedValue({ id: "w-1", price: 500 });
+      prismaMock.productVariant.findMany.mockResolvedValue([
+        { id: "pv-1", price: 1000, stock: { qty: 10 } },
+        { id: "pv-2", price: 2000, stock: { qty: 10 } },
+      ]);
+      prismaMock.stock.updateMany.mockResolvedValue({ count: 1 });
+      prismaMock.order.create.mockResolvedValue({ id: "order-1", status: "PENDING" });
+      prismaMock.cart.findUnique.mockResolvedValue(null);
+    }
 
-      prismaMock.order.create.mockResolvedValue(mockOrder);
-      prismaMock.productVariant.update.mockResolvedValue({});
-      prismaMock.cart.findUnique.mockResolvedValue({ id: "cart-1" });
-      prismaMock.cartItem.deleteMany.mockResolvedValue({ count: 2 });
+    it("recomputes prices and total from the DB, ignoring client values", async () => {
+      primeHappyPath();
 
-      const result = await createOrder(validOrderData);
+      const result = await createOrder(input);
 
       expect(result.success).toBe(true);
-      expect(result.order).toBeDefined();
-      expect(prismaMock.$transaction).toHaveBeenCalledOnce();
+      // total = 1000*2 + 2000*1 + 500 delivery = 4500
+      expect(prismaMock.order.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            total: 4500,
+            items: {
+              create: [
+                { prodVariantId: "pv-1", quantity: 2, priceAtPurchase: 1000 },
+                { prodVariantId: "pv-2", quantity: 1, priceAtPurchase: 2000 },
+              ],
+            },
+          }),
+        })
+      );
     });
 
-    it("should decrement stock for each item", async () => {
-      const mockOrder = { id: "order-1", status: "PENDING" };
-      prismaMock.order.create.mockResolvedValue(mockOrder);
-      prismaMock.productVariant.update.mockResolvedValue({});
-      prismaMock.cart.findUnique.mockResolvedValue(null);
+    it("derives customerId from the session, not from the client", async () => {
+      primeHappyPath();
 
-      await createOrder(validOrderData);
+      await createOrder(input);
 
-      expect(prismaMock.productVariant.update).toHaveBeenCalledTimes(2);
+      expect(prismaMock.order.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ customerId: "user-1" }),
+        })
+      );
     });
 
-    it("should clear cart for logged-in users", async () => {
-      const mockOrder = { id: "order-1", status: "PENDING" };
-      prismaMock.order.create.mockResolvedValue(mockOrder);
-      prismaMock.productVariant.update.mockResolvedValue({});
+    it("decrements stock conditionally for each item", async () => {
+      primeHappyPath();
+
+      await createOrder(input);
+
+      expect(prismaMock.stock.updateMany).toHaveBeenCalledTimes(2);
+      expect(prismaMock.stock.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            prodVariantId: "pv-1",
+            qty: { gte: 2 },
+          }),
+        })
+      );
+    });
+
+    it("fails on insufficient stock without creating the order (no oversell)", async () => {
+      primeHappyPath();
+      prismaMock.stock.updateMany.mockResolvedValue({ count: 0 });
+
+      const result = await createOrder(input);
+
+      expect(result.success).toBe(false);
+      expect(prismaMock.order.create).not.toHaveBeenCalled();
+    });
+
+    it("clears the cart for logged-in users", async () => {
+      primeHappyPath();
       prismaMock.cart.findUnique.mockResolvedValue({ id: "cart-1" });
       prismaMock.cartItem.deleteMany.mockResolvedValue({ count: 1 });
 
-      await createOrder(validOrderData);
+      await createOrder(input);
 
       expect(prismaMock.cart.findUnique).toHaveBeenCalledWith({
         where: { userId: "user-1" },
@@ -65,31 +108,42 @@ describe("Order Server Actions", () => {
       expect(prismaMock.cartItem.deleteMany).toHaveBeenCalled();
     });
 
-    it("should not clear cart for guest orders", async () => {
-      const guestOrder = { ...validOrderData, customerId: null };
-      const mockOrder = { id: "order-1", status: "PENDING" };
-      prismaMock.order.create.mockResolvedValue(mockOrder);
-      prismaMock.productVariant.update.mockResolvedValue({});
+    it("does not clear a cart for guest orders and stores customerId null", async () => {
+      mockGetUser.mockResolvedValueOnce(null);
+      primeHappyPath();
 
-      await createOrder(guestOrder);
+      await createOrder(input);
 
       expect(prismaMock.cart.findUnique).not.toHaveBeenCalled();
-    });
-
-    it("should round the total", async () => {
-      const orderData = { ...validOrderData, total: 1999.7 };
-      const mockOrder = { id: "order-1" };
-      prismaMock.order.create.mockResolvedValue(mockOrder);
-      prismaMock.productVariant.update.mockResolvedValue({});
-      prismaMock.cart.findUnique.mockResolvedValue(null);
-
-      await createOrder(orderData);
-
       expect(prismaMock.order.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ total: 2000 }),
+          data: expect.objectContaining({ customerId: null }),
         })
       );
+    });
+
+    it("is idempotent: returns the existing order for a reused key", async () => {
+      const existing = { id: "order-existing", items: [], wilaya: {} };
+      prismaMock.order.findUnique.mockResolvedValue(existing);
+
+      const result = await createOrder({ ...input, idempotencyKey: "key-1" });
+
+      expect(result.success).toBe(true);
+      expect(result.order).toEqual(existing);
+      expect(prismaMock.order.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects an empty cart", async () => {
+      const result = await createOrder({ ...input, items: [] });
+      expect(result.success).toBe(false);
+    });
+
+    it("rejects a tampered (invalid) quantity", async () => {
+      const result = await createOrder({
+        ...input,
+        items: [{ prodVariantId: "pv-1", quantity: -5 }],
+      });
+      expect(result.success).toBe(false);
     });
   });
 
@@ -112,41 +166,39 @@ describe("Order Server Actions", () => {
 
     it("should throw on error", async () => {
       prismaMock.wilaya.findMany.mockRejectedValue(new Error("DB error"));
-
       await expect(getWilayas()).rejects.toThrow("DB error");
     });
   });
 
   // --- getUserOrders ---
   describe("getUserOrders", () => {
-    it("should return empty array when no userId or email", async () => {
-      const result = await getUserOrders(undefined, undefined);
+    it("should return [] for guests", async () => {
+      mockGetUser.mockResolvedValueOnce(null);
+      const result = await getUserOrders();
       expect(result).toEqual([]);
     });
 
-    it("should fetch orders by userId", async () => {
+    it("should fetch only the session user's own orders", async () => {
       const mockOrders = [{ id: "order-1", customerId: "user-1" }];
       prismaMock.order.findMany.mockResolvedValue(mockOrders);
 
-      const result = await getUserOrders("user-1", undefined);
+      const result = await getUserOrders();
 
       expect(result).toEqual(mockOrders);
-      expect(prismaMock.order.findMany).toHaveBeenCalledOnce();
+      expect(prismaMock.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: expect.arrayContaining([{ customerId: "user-1" }]),
+          }),
+          orderBy: { createdAt: "desc" },
+        })
+      );
     });
 
-    it("should fetch orders by email", async () => {
-      const mockOrders = [{ id: "order-1", email: "test@test.com" }];
-      prismaMock.order.findMany.mockResolvedValue(mockOrders);
-
-      const result = await getUserOrders(undefined, "test@test.com");
-
-      expect(result).toEqual(mockOrders);
-    });
-
-    it("should throw on error", async () => {
+    it("should return [] on error", async () => {
       prismaMock.order.findMany.mockRejectedValue(new Error("DB error"));
-
-      await expect(getUserOrders("user-1", "a@b.com")).rejects.toThrow();
+      const result = await getUserOrders();
+      expect(result).toEqual([]);
     });
   });
 });

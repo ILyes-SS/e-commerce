@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CartItem } from "@/types";
 import { useCart } from "@/store/useCart";
 import { createOrder } from "@/actions/order";
 import { User } from "@supabase/supabase-js";
@@ -27,11 +26,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog";
-import {
-  decreaseItemQuantityDb,
-  increaseItemQuantityDb,
-  removeCartItemDb,
-} from "@/actions/cart";
 
 interface CheckoutFormProps {
   user: User | null;
@@ -58,27 +52,16 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
+  // Stable per-attempt key so a double-submit / retry is deduped server-side.
+  const [idempotencyKey, setIdempotencyKey] = useState(() =>
+    crypto.randomUUID()
+  );
 
   const handleInputChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleIncrease = async (item: CartItem) => {
-    increaseItemQuantity(item.id);
-    await increaseItemQuantityDb(item.prodVariantId, item.cartId);
-  };
-
-  const handleDecrease = async (item: CartItem) => {
-    decreaseItemQuantity(item.id);
-    await decreaseItemQuantityDb(item.prodVariantId, item.cartId);
-  };
-
-  const handleRemove = async (item: CartItem) => {
-    removeFromCart(item.id);
-    await removeCartItemDb(item.prodVariantId, item.cartId);
   };
 
   const calculateSubtotal = () => {
@@ -110,23 +93,29 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
     setIsSubmitting(true);
 
     try {
+      // Only send what the client is allowed to decide: which variants, how
+      // many, and the contact/shipping details. Prices and the total are
+      // recomputed server-side from the database.
       const orderData = {
         name: formData.name,
         email: formData.email,
         phone: formData.phone,
         wilayaId: formData.wilayaId,
-        customerId: user?.id || null,
         items: cartItems.map((item) => ({
           prodVariantId: item.prodVariantId,
           quantity: item.quantity,
-          priceAtPurchase: item.price,
         })),
-        total: total,
+        idempotencyKey,
       };
 
-      await createOrder(orderData);
-      // Clear cart state after successful order
+      const result = await createOrder(orderData);
+      if (!result.success) {
+        setOrderError("Failed to create order. Please try again.");
+        return;
+      }
+      // Clear cart state after successful order and rotate the key.
       setCartItems([]);
+      setIdempotencyKey(crypto.randomUUID());
       setIsDialogOpen(true);
     } catch (error) {
       console.error("Error creating order:", error);
@@ -248,9 +237,9 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
                     <CartItemComponent
                       key={item.id}
                       item={item}
-                      increaseItemQuantity={() => handleIncrease(item)}
-                      decreaseItemQuantity={() => handleDecrease(item)}
-                      removeFromCart={() => handleRemove(item)}
+                      increaseItemQuantity={increaseItemQuantity}
+                      decreaseItemQuantity={decreaseItemQuantity}
+                      removeFromCart={removeFromCart}
                     />
                   ))
                 )}

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import prismaMock from "../mocks/prisma";
 import "../mocks/next-cache";
+import "../mocks/auth";
 
 import {
   getProductsWithVariantsStock,
