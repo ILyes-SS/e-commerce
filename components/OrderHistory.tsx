@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
+import SafeImage from "./SafeImage";
 import Link from "next/link";
 import {
   Card,
@@ -11,6 +11,7 @@ import {
   CardDescription,
 } from "./ui/card";
 import { Badge } from "./ui/badge";
+import { formatPrice } from "@/lib/utils";
 import {
   Order,
   OrderProd,
@@ -52,7 +53,7 @@ const OrderHistory = ({ orders }: OrderHistoryProps) => {
     return (
       <div className="text-center py-12">
         <p className="text-muted-foreground text-lg">
-          You haven't placed any orders yet.
+          You haven&apos;t placed any orders yet.
         </p>
         <Link
           href="/"
@@ -69,7 +70,7 @@ const OrderHistory = ({ orders }: OrderHistoryProps) => {
       {orders.map((order) => (
         <Card key={order.id}>
           <CardHeader>
-            <div className="flex justify-between items-start">
+            <div className="flex flex-wrap justify-between items-start gap-4">
               <div>
                 <CardTitle>
                   Order #{order.id.slice(0, 8).toUpperCase()}
@@ -87,7 +88,7 @@ const OrderHistory = ({ orders }: OrderHistoryProps) => {
                     </p>
                     <p>
                       <span className="font-medium">Delivery:</span>{" "}
-                      {order.wilaya.name} ({order.wilaya.price} DA)
+                      {order.wilaya.name} ({formatPrice(order.wilaya.price)})
                     </p>
                   </div>
                 </CardDescription>
@@ -97,7 +98,7 @@ const OrderHistory = ({ orders }: OrderHistoryProps) => {
                   {order.status}
                 </Badge>
                 <p className="text-2xl font-bold">
-                  {order.total.toFixed(0)} DA
+                  {formatPrice(order.total)}
                 </p>
               </div>
             </div>
@@ -112,7 +113,7 @@ const OrderHistory = ({ orders }: OrderHistoryProps) => {
                     className="flex gap-4 items-center border-b pb-4 last:border-b-0"
                   >
                     <Link href={`/product/${item.productVariant.product.slug}`}>
-                      <Image
+                      <SafeImage
                         src={
                           item.productVariant.product.image ||
                           "/placeholder.png"
@@ -138,28 +139,28 @@ const OrderHistory = ({ orders }: OrderHistoryProps) => {
                               backgroundColor: item.productVariant.color,
                             }}
                           ></div>
-                          <span className="text-sm text-gray-600">
+                          <span className="text-sm text-muted-foreground">
                             {item.productVariant.color}
                           </span>
                         </div>
                       )}
                       {item.productVariant.size && (
-                        <span className="text-sm text-gray-600">
+                        <span className="text-sm text-muted-foreground">
                           Size: {item.productVariant.size}
                         </span>
                       )}
                       <div className="flex items-center gap-4">
-                        <span className="text-sm text-gray-600">
+                        <span className="text-sm text-muted-foreground">
                           Quantity: {item.quantity}
                         </span>
-                        <span className="text-sm text-gray-600">
-                          Price: {item.priceAtPurchase.toFixed(0)} DA
+                        <span className="text-sm text-muted-foreground">
+                          Price: {formatPrice(item.priceAtPurchase)}
                         </span>
                       </div>
                     </div>
                     <div className="text-right">
                       <p className="font-semibold">
-                        {(item.priceAtPurchase * item.quantity).toFixed(0)} DA
+                        {formatPrice(item.priceAtPurchase * item.quantity)}
                       </p>
                     </div>
                   </div>

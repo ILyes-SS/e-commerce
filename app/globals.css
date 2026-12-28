@@ -4,8 +4,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  --font-sans: var(--font-quicksand), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
 }
 
 @theme inline {
@@ -28,6 +28,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-sale: var(--sale);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -48,24 +49,25 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.985 0.004 220);
+  --foreground: oklch(0.23 0.03 235);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.23 0.03 235);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.23 0.03 235);
+  --primary: oklch(0.23 0.03 235);
+  --primary-foreground: oklch(0.985 0.004 220);
+  --secondary: oklch(0.945 0.012 220);
+  --secondary-foreground: oklch(0.23 0.03 235);
+  --muted: oklch(0.945 0.012 220);
+  --muted-foreground: oklch(0.47 0.025 235);
+  --accent: oklch(0.945 0.012 220);
+  --accent-foreground: oklch(0.23 0.03 235);
+  --sale: oklch(0.56 0.2 30);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: oklch(0.89 0.012 220);
+  --input: oklch(0.82 0.015 220);
+  --ring: oklch(0.55 0.08 235);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -122,9 +124,83 @@
   body {
     @apply bg-background text-foreground;
   }
+  h1,
+  h2 {
+    @apply font-heading text-balance;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
 }
 @layer utilities {
   .container {
-    @apply mx-auto px-3 py-4;
+    @apply mx-auto max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+}
+
+/* --- Motion --- */
+@keyframes slow-zoom {
+  from {
+    transform: scale(1.12);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(2rem);
+  }
+}
+@keyframes fill-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes pop {
+  40% {
+    transform: scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-slide.swiper-slide-active img {
+    animation: slow-zoom 7s ease-out both;
+  }
+  .hero-slide.swiper-slide-active .hero-copy > * {
+    animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .hero-slide.swiper-slide-active .hero-copy > :nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .animate-fill {
+    animation: fill-x 6s linear both;
+  }
+  .animate-pop {
+    animation: pop 0.35s ease-out;
+  }
+  .animate-rise {
+    animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  /* Scroll reveals are pure CSS: browsers without support just show the content. */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 45%;
+    }
+    .parallax {
+      animation: slow-zoom linear both;
+      animation-timeline: view();
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

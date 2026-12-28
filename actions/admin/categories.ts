@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
 export interface CategoryData {
@@ -12,6 +13,7 @@ export interface CategoryData {
 
 export async function getAllCategories() {
   try {
+    await requireAdmin();
     const categories = await prisma.category.findMany({
       orderBy: { title: "asc" },
     });
@@ -24,6 +26,7 @@ export async function getAllCategories() {
 
 export async function getCategoriesTree() {
   try {
+    await requireAdmin();
     const categories = await prisma.category.findMany({
       where: { parentCategoryId: null },
       include: {
@@ -47,6 +50,7 @@ export async function getCategoriesTree() {
 
 export async function getCategoryById(id: string) {
   try {
+    await requireAdmin();
     const category = await prisma.category.findUnique({
       where: { id },
       include: {
@@ -63,6 +67,7 @@ export async function getCategoryById(id: string) {
 
 export async function createCategory(data: CategoryData) {
   try {
+    await requireAdmin();
     const category = await prisma.category.create({
       data: {
         title: data.title,
@@ -81,6 +86,7 @@ export async function createCategory(data: CategoryData) {
 
 export async function updateCategory(id: string, data: Partial<CategoryData>) {
   try {
+    await requireAdmin();
     const category = await prisma.category.update({
       where: { id },
       data: {
@@ -100,6 +106,7 @@ export async function updateCategory(id: string, data: Partial<CategoryData>) {
 
 export async function deleteCategory(id: string) {
   try {
+    await requireAdmin();
     await prisma.category.delete({
       where: { id },
     });

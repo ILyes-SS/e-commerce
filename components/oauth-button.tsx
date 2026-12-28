@@ -1,15 +1,13 @@
 "use client";
 
-import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { Provider } from "@supabase/supabase-js";
 
 export function OAuthButton({
-  className,
   provider,
-}: React.ComponentPropsWithoutRef<"div"> & {
+}: {
   provider: Provider;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -39,9 +37,9 @@ export function OAuthButton({
   return (
     <form onSubmit={handleSocialLogin} className="mb-2">
       <div className="flex flex-col gap-6">
-        {error && <p className="text-sm text-destructive-500">{error}</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
         <Button variant="outline" type="submit" className="w-full cursor-pointer" disabled={isLoading}>
-          {isLoading ? "Logging in..." : `Continue with ${provider}`}
+          {isLoading ? "Logging in..." : <>Continue with <span className="-ml-1 capitalize">{provider}</span></>}
         </Button>
       </div>
     </form>

@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
 export interface WilayaData {
@@ -10,6 +11,7 @@ export interface WilayaData {
 
 export async function getWilayasAdmin() {
   try {
+    await requireAdmin();
     const wilayas = await prisma.wilaya.findMany({
       include: {
         _count: {
@@ -27,6 +29,7 @@ export async function getWilayasAdmin() {
 
 export async function getWilayaById(id: string) {
   try {
+    await requireAdmin();
     const wilaya = await prisma.wilaya.findUnique({
       where: { id },
     });
@@ -39,6 +42,7 @@ export async function getWilayaById(id: string) {
 
 export async function createWilaya(data: WilayaData) {
   try {
+    await requireAdmin();
     const wilaya = await prisma.wilaya.create({
       data: {
         name: data.name,
@@ -55,6 +59,7 @@ export async function createWilaya(data: WilayaData) {
 
 export async function updateWilaya(id: string, data: Partial<WilayaData>) {
   try {
+    await requireAdmin();
     const wilaya = await prisma.wilaya.update({
       where: { id },
       data: {
@@ -72,6 +77,7 @@ export async function updateWilaya(id: string, data: Partial<WilayaData>) {
 
 export async function deleteWilaya(id: string) {
   try {
+    await requireAdmin();
     await prisma.wilaya.delete({
       where: { id },
     });

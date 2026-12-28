@@ -41,4 +41,10 @@ vi.mock("@/lib/prisma", () => ({
   default: prismaMock,
 }));
 
+// Admin checks pass by default; __tests__/actions/admin/access.test.ts covers refusal
+vi.mock("@/lib/auth", () => ({
+  isAdmin: vi.fn(async () => true),
+  requireAdmin: vi.fn(async () => {}),
+}));
+
 export default prismaMock;

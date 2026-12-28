@@ -1,10 +1,12 @@
 "use client";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
-import React, { useEffect } from "react";
 import {
   Sheet,
+  SheetClose,
   SheetContent,
-  SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
@@ -12,13 +14,13 @@ import {
 } from "./ui/sheet";
 import { useCart } from "@/store/useCart";
 import { CartItem } from "@/types";
-import Link from "next/link";
 import { Button } from "./ui/button";
-import { clearCartDb } from "@/actions/cart";
+import { addToCartDb, clearCartDb } from "@/actions/cart";
+import { formatPrice } from "@/lib/utils";
 import CartItemComponent from "./CartItemComponent";
 
 const Cart = ({
-  initialCartItems,
+  initialCartItems = [],
   initialCartId,
 }: {
   initialCartItems?: CartItem[];
@@ -26,38 +28,90 @@ const Cart = ({
 }) => {
   const {
     cartItems,
+    cartId,
+    isOpen,
+    setOpen,
     setCartItems,
-    setCartId,
     increaseItemQuantity,
     decreaseItemQuantity,
     removeFromCart,
   } = useCart();
+  const router = useRouter();
 
   useEffect(() => {
-    if (initialCartId) {
-      setCartId(initialCartId);
-      setCartItems(initialCartItems || []);
+    async function sync() {
+      // Client navigation re-renders this with the same guest cart: load it from the browser once
+      if (!useCart.persist.hasHydrated()) await useCart.persist.rehydrate();
+      if (!initialCartId) return;
+
+      // Signed in: the database cart wins, plus anything picked while signed out
+      const picked = useCart
+        .getState()
+        .cartItems.filter(
+          (item) =>
+            !item.cartId && !initialCartItems.some((i) => i.id === item.id)
+        )
+        .map((item) => ({ ...item, cartId: initialCartId }));
+      useCart.setState({
+        cartId: initialCartId,
+        cartItems: [...initialCartItems, ...picked],
+      });
+      if (picked.length > 0) {
+        await Promise.all(picked.map((i) => addToCartDb(initialCartId, i)));
+        router.refresh();
+      }
     }
-  }, [initialCartItems, initialCartId, setCartId, setCartItems]);
+    sync();
+  }, [initialCartItems, initialCartId, router]);
 
   async function handleClearCart() {
-    if (cartItems.length <= 0) return;
-    await clearCartDb(initialCartId!);
     setCartItems([]);
+    await clearCartDb(cartId ?? undefined);
   }
+
+  const count = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const total = cartItems.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0
+  );
+
   return (
-    <Sheet>
-      <SheetTrigger>
-        <ShoppingCart />
+    <Sheet open={isOpen} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative"
+          aria-label={`Cart, ${count} ${count === 1 ? "item" : "items"}`}
+        >
+          <ShoppingCart className="size-5" />
+          {count > 0 && (
+            <span
+              key={count}
+              className="animate-pop absolute -top-0.5 -right-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-sale px-1 text-[0.6875rem] font-semibold text-white tabular-nums"
+            >
+              {count}
+            </span>
+          )}
+        </Button>
       </SheetTrigger>
-      <SheetContent className="max-w-[500px] w-full">
-        <SheetHeader>
-          <SheetTitle className="text-2xl">Cart</SheetTitle>
+      <SheetContent className="w-full sm:max-w-md">
+        <SheetHeader className="border-b">
+          <SheetTitle className="font-heading text-2xl">Your cart</SheetTitle>
         </SheetHeader>
-        <div className="flex flex-col gap-2 items-center overflow-y-auto">
-          {cartItems.length <= 0
-            ? "Your cart is empty"
-            : cartItems.map((item) => (
+        {cartItems.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+            <p className="text-muted-foreground">Your cart is empty.</p>
+            <SheetClose asChild>
+              <Button asChild>
+                <Link href="/search">See all products</Link>
+              </Button>
+            </SheetClose>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4">
+              {cartItems.map((item) => (
                 <CartItemComponent
                   key={item.id}
                   item={item}
@@ -66,28 +120,26 @@ const Cart = ({
                   removeFromCart={removeFromCart}
                 />
               ))}
-        </div>
-        <SheetFooter>
-          {cartItems.length > 0 ? (
-            <div className="flex justify-between text-xl font-semibold">
-              <p>Total:</p>
-              <p>
-                {cartItems
-                  .reduce(
-                    (total, item) => total + item.price * item.quantity,
-                    0
-                  )
-                  .toFixed(0) + " DA"}
-              </p>
             </div>
-          ) : null}
-          <Button variant={"default"} onClick={handleClearCart}>
-            Clear Cart
-          </Button>
-          <Button asChild variant={"outline"}>
-            <Link href="/checkout">Checkout</Link>
-          </Button>
-        </SheetFooter>
+            <SheetFooter className="border-t">
+              <div className="flex justify-between text-lg font-semibold tabular-nums">
+                <p>Total</p>
+                <p>{formatPrice(total)}</p>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Delivery is added at checkout.
+              </p>
+              <SheetClose asChild>
+                <Button asChild className="h-12 rounded-full text-base">
+                  <Link href="/checkout">Checkout</Link>
+                </Button>
+              </SheetClose>
+              <Button variant="ghost" onClick={handleClearCart}>
+                Clear cart
+              </Button>
+            </SheetFooter>
+          </>
+        )}
       </SheetContent>
     </Sheet>
   );

@@ -150,7 +150,7 @@ Open [http://localhost:3000](http://localhost:3000) to view the storefront.
 | ----------------------- | ----------------------------------------- |
 | `/`                     | Homepage — carousel, trending, categories |
 | `/search?q=...`         | Search results with filters               |
-| `/<category>`           | Category product listing                  |
+| `/category/<slug>`      | Category product listing                  |
 | `/product/<slug>`       | Product detail page                       |
 | `/checkout`             | Checkout form                             |
 | `/auth/login`           | Sign in                                   |

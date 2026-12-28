@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import prismaMock from "../mocks/prisma";
 import "../mocks/next-cache";
 
+const getUser = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/server", () => ({ getUser }));
+
 import { createOrder, getWilayas, getUserOrders } from "@/actions/order";
 
 describe("Order Server Actions", () => {
@@ -16,80 +19,92 @@ describe("Order Server Actions", () => {
       email: "john@example.com",
       phone: "0555123456",
       wilayaId: "w-1",
-      customerId: "user-1",
       items: [
         { prodVariantId: "pv-1", quantity: 2, priceAtPurchase: 1000 },
-        { prodVariantId: "pv-2", quantity: 1, priceAtPurchase: 2000 },
+        { prodVariantId: "pv-2", quantity: 1, priceAtPurchase: 1999.7 },
       ],
-      total: 4000,
     };
 
-    it("should create an order within a transaction", async () => {
-      const mockOrder = { id: "order-1", ...validOrderData, status: "PENDING" };
+    beforeEach(() => {
+      getUser.mockResolvedValue({ id: "user-1" });
+      prismaMock.productVariant.findMany.mockResolvedValue([
+        { id: "pv-1", price: 1000, product: { name: "Shoes" } },
+        { id: "pv-2", price: 1999.7, product: { name: "Hoodie" } },
+      ]);
+      prismaMock.wilaya.findUnique.mockResolvedValue({ id: "w-1", price: 500 });
+      prismaMock.stock.updateMany.mockResolvedValue({ count: 1 });
+      prismaMock.order.create.mockResolvedValue({ id: "order-1" });
+    });
 
-      prismaMock.order.create.mockResolvedValue(mockOrder);
-      prismaMock.productVariant.update.mockResolvedValue({});
-      prismaMock.cart.findUnique.mockResolvedValue({ id: "cart-1" });
-      prismaMock.cartItem.deleteMany.mockResolvedValue({ count: 2 });
+    it("should charge database prices plus delivery, rounded", async () => {
+      const result = await createOrder(validOrderData);
+
+      expect(result.success).toBe(true);
+      expect(prismaMock.$transaction).toHaveBeenCalledOnce();
+      expect(prismaMock.order.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ total: 4500, customerId: "user-1" }),
+        })
+      );
+    });
+
+    it("should refuse a price that differs from the database", async () => {
+      const result = await createOrder({
+        ...validOrderData,
+        items: [{ prodVariantId: "pv-1", quantity: 1, priceAtPurchase: 1 }],
+      });
+
+      expect(result).toMatchObject({ success: false, prices: { "pv-1": 1000 } });
+      expect(prismaMock.order.create).not.toHaveBeenCalled();
+    });
+
+    it("should only take stock that is available", async () => {
+      await createOrder(validOrderData);
+
+      expect(prismaMock.stock.updateMany).toHaveBeenCalledTimes(2);
+      expect(prismaMock.stock.updateMany).toHaveBeenCalledWith({
+        where: { prodVariantId: "pv-1", qty: { gte: 2 } },
+        data: { qty: { decrement: 2 } },
+      });
+    });
+
+    it("should refuse the order when stock runs out", async () => {
+      prismaMock.stock.updateMany.mockResolvedValue({ count: 0 });
+
+      const result = await createOrder(validOrderData);
+
+      expect(result).toMatchObject({
+        success: false,
+        error: "Not enough stock left for Shoes.",
+      });
+      expect(prismaMock.order.create).not.toHaveBeenCalled();
+    });
+
+    it.each([0, -3, 1.5])("should refuse a quantity of %s", async (quantity) => {
+      const result = await createOrder({
+        ...validOrderData,
+        items: [{ prodVariantId: "pv-1", quantity, priceAtPurchase: 1000 }],
+      });
+
+      expect(result.success).toBe(false);
+      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("should clear cart for logged-in users", async () => {
+      await createOrder(validOrderData);
+
+      expect(prismaMock.cartItem.deleteMany).toHaveBeenCalledWith({
+        where: { cart: { userId: "user-1" } },
+      });
+    });
+
+    it("should not clear cart for guest orders", async () => {
+      getUser.mockResolvedValue(null);
 
       const result = await createOrder(validOrderData);
 
       expect(result.success).toBe(true);
-      expect(result.order).toBeDefined();
-      expect(prismaMock.$transaction).toHaveBeenCalledOnce();
-    });
-
-    it("should decrement stock for each item", async () => {
-      const mockOrder = { id: "order-1", status: "PENDING" };
-      prismaMock.order.create.mockResolvedValue(mockOrder);
-      prismaMock.productVariant.update.mockResolvedValue({});
-      prismaMock.cart.findUnique.mockResolvedValue(null);
-
-      await createOrder(validOrderData);
-
-      expect(prismaMock.productVariant.update).toHaveBeenCalledTimes(2);
-    });
-
-    it("should clear cart for logged-in users", async () => {
-      const mockOrder = { id: "order-1", status: "PENDING" };
-      prismaMock.order.create.mockResolvedValue(mockOrder);
-      prismaMock.productVariant.update.mockResolvedValue({});
-      prismaMock.cart.findUnique.mockResolvedValue({ id: "cart-1" });
-      prismaMock.cartItem.deleteMany.mockResolvedValue({ count: 1 });
-
-      await createOrder(validOrderData);
-
-      expect(prismaMock.cart.findUnique).toHaveBeenCalledWith({
-        where: { userId: "user-1" },
-      });
-      expect(prismaMock.cartItem.deleteMany).toHaveBeenCalled();
-    });
-
-    it("should not clear cart for guest orders", async () => {
-      const guestOrder = { ...validOrderData, customerId: null };
-      const mockOrder = { id: "order-1", status: "PENDING" };
-      prismaMock.order.create.mockResolvedValue(mockOrder);
-      prismaMock.productVariant.update.mockResolvedValue({});
-
-      await createOrder(guestOrder);
-
-      expect(prismaMock.cart.findUnique).not.toHaveBeenCalled();
-    });
-
-    it("should round the total", async () => {
-      const orderData = { ...validOrderData, total: 1999.7 };
-      const mockOrder = { id: "order-1" };
-      prismaMock.order.create.mockResolvedValue(mockOrder);
-      prismaMock.productVariant.update.mockResolvedValue({});
-      prismaMock.cart.findUnique.mockResolvedValue(null);
-
-      await createOrder(orderData);
-
-      expect(prismaMock.order.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ total: 2000 }),
-        })
-      );
+      expect(prismaMock.cartItem.deleteMany).not.toHaveBeenCalled();
     });
   });
 

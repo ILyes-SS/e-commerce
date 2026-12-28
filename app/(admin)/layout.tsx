@@ -1,34 +1,26 @@
 import type { Metadata } from "next";
 import "../globals.css";
-import { Nunito, Quicksand } from "next/font/google";
+import { redirect } from "next/navigation";
+import { fontVariables } from "@/lib/fonts";
+import { isAdmin } from "@/lib/auth";
 import { Toaster } from "@/components/ui/sonner";
 import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 
-const nunito = Nunito({
-  subsets: ["latin"],
-  variable: "--font-nunito",
-  display: "swap",
-});
-
-const quicksand = Quicksand({
-  subsets: ["latin"],
-  variable: "--font-quicksand",
-  display: "swap",
-});
-
 export const metadata: Metadata = {
-  title: "Admin - Products Management",
+  title: "Admin | E-Commerce Store",
   description: "Manage your e-commerce products",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  if (!(await isAdmin())) redirect("/");
+
   return (
-    <html lang="en" className={`${nunito.variable} ${quicksand.variable}`}>
+    <html lang="en" className={fontVariables}>
       <body className="antialiased font-sans bg-background">
         <SidebarProvider>
           <AdminSidebar />

@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
 export interface VariantData {
@@ -15,6 +16,7 @@ export interface VariantData {
 
 export async function getVariants() {
   try {
+    await requireAdmin();
     const variants = await prisma.productVariant.findMany({
       include: {
         product: true,
@@ -31,6 +33,7 @@ export async function getVariants() {
 
 export async function getVariantById(id: string) {
   try {
+    await requireAdmin();
     const variant = await prisma.productVariant.findUnique({
       where: { id },
       include: {
@@ -47,6 +50,7 @@ export async function getVariantById(id: string) {
 
 export async function createVariant(data: VariantData) {
   try {
+    await requireAdmin();
     const variant = await prisma.productVariant.create({
       data: {
         price: data.price,
@@ -75,6 +79,7 @@ export async function createVariant(data: VariantData) {
 
 export async function updateVariant(id: string, data: Partial<VariantData>) {
   try {
+    await requireAdmin();
     const variant = await prisma.productVariant.update({
       where: { id },
       data: {
@@ -117,6 +122,7 @@ export async function updateVariant(id: string, data: Partial<VariantData>) {
 
 export async function deleteVariant(id: string) {
   try {
+    await requireAdmin();
     // Delete stock first (if exists)
     await prisma.stock.deleteMany({
       where: { prodVariantId: id },

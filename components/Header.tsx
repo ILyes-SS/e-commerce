@@ -1,91 +1,75 @@
-import React from "react";
 import Image from "next/image";
-import { HistoryIcon } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
-import { getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import { Button } from "./ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
-import { LogoutButton } from "./logout-button";
+import AccountMenu from "./AccountMenu";
 import Cart from "./Cart";
-import { getCartWithItems } from "@/actions/cart";
-import { CartItem, CartWithItems } from "@/types";
 import NavBar from "./NavBar";
 import SearchInput from "./SearchInput";
+import MobileSearchInput from "./MobileSearchInput";
+import MobileCategoryMenu from "./MobileCategoryMenu";
+import { getUser } from "@/lib/supabase/server";
+import { getCartWithItems } from "@/actions/cart";
+import { getCategories } from "@/actions/category";
+import { CartItem } from "@/types";
 
 const Header = async () => {
   const user = await getUser();
-  const cart: CartWithItems | null = (await getCartWithItems(
-    user?.id
-  )) as CartWithItems | null;
+  const [cart, categories] = await Promise.all([
+    getCartWithItems(user?.id),
+    getCategories(),
+  ]);
   const cartItems: CartItem[] =
-    cart?.items?.map((item) => ({
-      id: item.id,
+    cart?.items.map((item) => ({
+      // Cart lines are identified by variant everywhere, as in ProductInfos
+      id: item.productVariant.id,
       title: item.productVariant.product.name,
       image: item.productVariant.product.image,
       quantity: item.quantity,
       price: item.productVariant.price,
       size: item.productVariant.size,
       color: item.productVariant.color,
-      stockQty: item.productVariant.stock.qty,
+      stockQty: item.productVariant.stock?.qty ?? 0,
       prodVariantId: item.productVariant.id,
       cartId: item.cartId,
-    })) || [];
+    })) ?? [];
+  const initial = (user?.user_metadata.name || user?.email || "?")
+    .charAt(0)
+    .toUpperCase();
+
   return (
-    <header className="hidden md:block">
-      <div className="flex px-3 py-1 h-16 justify-around items-center">
-        <Link href="/" className="flex items-center">
+    <header className="sticky top-0 z-40 border-b bg-background">
+      <div className="container flex h-16 items-center gap-2 lg:gap-6">
+        <MobileCategoryMenu categories={categories} />
+
+        <Link href="/" aria-label="Home" className="shrink-0 overflow-hidden">
           <Image
             src="/logo.png"
-            alt="Logo"
-            className="h-12 w-12"
-            width={100}
-            height={100}
+            alt=""
+            className="size-14 scale-125 mix-blend-multiply"
+            width={112}
+            height={112}
+            priority
           />
         </Link>
-        <SearchInput />
-        <div className="flex gap-2 items-center">
+
+        <NavBar categories={categories} />
+
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <SearchInput />
+          <MobileSearchInput />
           {user ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger>
-                <Avatar>
-                  <AvatarFallback>
-                    {user.user_metadata.name ? user.user_metadata.name
-                      .split(" ")[0]
-                      .substring(0, 1)
-                      .toUpperCase() :user?.email?.substring(0, 1).toUpperCase()}
-                  </AvatarFallback>
-                  <AvatarImage src={user.user_metadata.avatar_url} />
-                </Avatar>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuItem>
-                  <Link
-                    href="/history"
-                    className="flex items-center gap-1"
-                  >
-                    <HistoryIcon className="mr-2 h-4 w-4" /> History
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <LogoutButton />
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <AccountMenu
+              initial={initial}
+              avatarUrl={user.user_metadata.avatar_url}
+            />
           ) : (
-            <Link href="/auth/login">
-              <Button>Login</Button>
-            </Link>
+            <Button asChild variant="ghost">
+              <Link href="/auth/login">Login</Link>
+            </Button>
           )}
           <Cart initialCartItems={cartItems} initialCartId={cart?.id} />
         </div>
       </div>
-      <NavBar />
     </header>
   );
 };

@@ -1,38 +1,44 @@
-import prisma from "@/lib/prisma";
 import Link from "next/link";
 import Image from "next/image";
+import { getCategories } from "@/actions/category";
+import { categoryPhotos } from "@/lib/site";
 
 const CategoriesCards = async () => {
-  const categories = await prisma.category.findMany({
-    where: {
-      parentCategory: null,
-    },
-  });
+  const categories = await getCategories();
+  if (!categories?.length) return null;
+
   return (
-    <div className="flex flex-col gap-3">
-      <h1 className="text-3xl font-heading font-bold text-center">
-        Our Categories
-      </h1>
-      <div className="flex justify-center flex-wrap gap-2 max-w-[700px] mx-auto">
-        {categories.map((category) => (
-          <Link
-            className="bg-white/90 flex flex-col-reverse items-center justify-center border p-7 text-lg   border-gray-200 hover:border-gray-400 transition-all duration-300 rounded-md cursor-pointer"
-            key={category.id}
-            href={`/category/${category.slug}`}
-          >
-            {category.title}
-            {category.image !== null && (
-              <Image
-                src={category.image}
-                alt={category.title}
-                width={100}
-                height={100}
-              />
-            )}
-          </Link>
-        ))}
+    <section className="container">
+      <h2 className="mb-6 text-4xl font-bold tracking-tight sm:text-5xl">
+        Shop by category
+      </h2>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {categories.map((category) => {
+          const photo = categoryPhotos[category.slug!] ?? category.image;
+          return (
+            <Link
+              key={category.id}
+              href={`/category/${category.slug}`}
+              className="reveal group relative aspect-[3/4] overflow-hidden rounded-lg bg-primary text-white"
+            >
+              {photo && (
+                <Image
+                  src={photo}
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 25vw, 50vw"
+                  className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent to-50%" />
+              <span className="absolute bottom-4 left-4 font-heading text-2xl font-bold capitalize sm:text-3xl">
+                {category.title}
+              </span>
+            </Link>
+          );
+        })}
       </div>
-    </div>
+    </section>
   );
 };
 

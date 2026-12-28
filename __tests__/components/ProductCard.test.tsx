@@ -22,11 +22,6 @@ vi.mock("next/link", () => ({
   }) => React.createElement("a", { href, ...rest }, children),
 }));
 
-// Mock lucide-react
-vi.mock("lucide-react", () => ({
-  CircleArrowDown: () => React.createElement("span", null, "arrow-icon"),
-}));
-
 import ProductCard from "@/components/ProductCard";
 
 function createMockProduct(overrides = {}) {
@@ -65,12 +60,12 @@ describe("ProductCard", () => {
 
   it("should render product price", () => {
     render(<ProductCard product={createMockProduct()} />);
-    expect(screen.getByText("5000DA")).toBeInTheDocument();
+    expect(screen.getByText("5,000 DA")).toBeInTheDocument();
   });
 
   it("should render compare-at price when available", () => {
     render(<ProductCard product={createMockProduct()} />);
-    expect(screen.getByText("7000DA")).toBeInTheDocument();
+    expect(screen.getByText("7,000 DA")).toBeInTheDocument();
   });
 
   it("should not render compare-at price when null", () => {
@@ -89,7 +84,7 @@ describe("ProductCard", () => {
       ],
     });
     render(<ProductCard product={product} />);
-    expect(screen.queryByText("7000DA")).not.toBeInTheDocument();
+    expect(screen.queryByText("7,000 DA")).not.toBeInTheDocument();
   });
 
   it("should render product image with correct alt text", () => {
@@ -113,6 +108,16 @@ describe("ProductCard", () => {
       ],
     });
     render(<ProductCard product={product} />);
-    expect(screen.getByText("3000DA")).toBeInTheDocument();
+    expect(screen.getByText("3,000 DA")).toBeInTheDocument();
+  });
+
+  it("should still render a product that has no variants", () => {
+    render(<ProductCard product={createMockProduct({ variants: [] })} />);
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+  });
+
+  it("should show the discount against the compare-at price", () => {
+    render(<ProductCard product={createMockProduct()} />);
+    expect(screen.getByText("-29%")).toBeInTheDocument();
   });
 });

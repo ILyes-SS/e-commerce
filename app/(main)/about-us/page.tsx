@@ -1,165 +1,77 @@
-import React from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Target, Award, Heart } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 
 export const metadata = {
-  title: "About Us | E-Commerce Store",
+  title: "About Us",
   description: "Learn more about our company, mission, and values",
 };
 
-const AboutUsPage = () => {
-  return (
-    <div className="min-h-screen bg-background">
-      {/* Hero Section */}
-      <section className="bg-gradient-to-br from-primary/10 via-background to-secondary/10 py-16">
-        <div className="container mx-auto px-4">
-          <div className="max-w-3xl mx-auto text-center space-y-6">
-            <h1 className="text-4xl md:text-5xl font-bold text-foreground">
-              About Our Company
-            </h1>
-            <p className="text-lg text-muted-foreground">
-              We're passionate about delivering exceptional products and creating memorable shopping experiences for our customers.
-            </p>
+const values = [
+  {
+    title: "Customers first",
+    text: "We listen, learn and keep improving the store around the people who shop in it.",
+  },
+  {
+    title: "Chosen with care",
+    text: "Every product in the catalogue is picked by us before it reaches you.",
+  },
+  {
+    title: "Clear prices",
+    text: "You see the price of your order and its delivery before you confirm anything.",
+  },
+];
+
+const AboutUsPage = () => (
+  <div className="space-y-20">
+    <section className="relative overflow-hidden bg-primary text-white">
+      <Image
+        src="/images/about.jpg"
+        alt=""
+        fill
+        priority
+        sizes="100vw"
+        className="animate-in zoom-in-110 object-cover duration-[2s] ease-out"
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/75 to-black/20" />
+      <div className="container animate-rise relative flex min-h-[60svh] items-end py-12">
+        <h1 className="max-w-4xl text-5xl leading-[0.95] font-extrabold tracking-tight sm:text-8xl">
+          Quality clothes should be easy to buy
+        </h1>
+      </div>
+    </section>
+
+    <section className="container grid gap-10 lg:grid-cols-2">
+      <h2 className="text-4xl font-bold tracking-tight sm:text-5xl">
+        Our story
+      </h2>
+      <div className="max-w-prose space-y-4 text-lg leading-relaxed text-muted-foreground">
+        <p>
+          We started in 2020 as a small online store in Mostaganem with a simple
+          mission: make quality products accessible to everyone.
+        </p>
+        <p>
+          We believe shopping should be easy, enjoyable and reliable. So we keep
+          the range focused, the prices competitive and the ordering simple,
+          with delivery to your wilaya.
+        </p>
+      </div>
+    </section>
+
+    <section className="container">
+      <div className="grid gap-8 border-t pt-10 md:grid-cols-3">
+        {values.map((value) => (
+          <div key={value.title} className="reveal">
+            <h2 className="mb-2 text-2xl font-bold">{value.title}</h2>
+            <p className="text-muted-foreground">{value.text}</p>
           </div>
-        </div>
-      </section>
-
-      {/* Main Content */}
-      <section className="py-16">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto space-y-12">
-            {/* Our Story */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-2xl">Our Story</CardTitle>
-                <CardDescription>How it all began</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 text-muted-foreground">
-                <p>
-                  Founded in 2020, our e-commerce platform started with a simple mission: to make quality products accessible to everyone. 
-                  What began as a small online store has grown into a trusted destination for thousands of customers worldwide.
-                </p>
-                <p>
-                  We believe that shopping should be easy, enjoyable, and reliable. That's why we've built our platform with customer 
-                  satisfaction at its core, offering a wide selection of products, competitive prices, and exceptional service.
-                </p>
-                <p>
-                  Today, we continue to innovate and expand our offerings, always staying true to our founding principles of quality, 
-                  integrity, and customer-first service.
-                </p>
-              </CardContent>
-            </Card>
-
-            {/* Values */}
-            <div>
-              <h2 className="text-3xl font-bold text-foreground mb-8 text-center">Our Values</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <Card>
-                  <CardHeader>
-                    <div className="flex items-center gap-3 mb-2">
-                      <Heart className="h-6 w-6 text-primary" />
-                      <CardTitle>Customer First</CardTitle>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-muted-foreground">
-                      Our customers are at the heart of everything we do. We listen, learn, and continuously improve to exceed expectations.
-                    </p>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <div className="flex items-center gap-3 mb-2">
-                      <Target className="h-6 w-6 text-primary" />
-                      <CardTitle>Quality Assurance</CardTitle>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-muted-foreground">
-                      We carefully curate every product in our catalog, ensuring only the highest quality items reach our customers.
-                    </p>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <div className="flex items-center gap-3 mb-2">
-                      <Award className="h-6 w-6 text-primary" />
-                      <CardTitle>Excellence</CardTitle>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-muted-foreground">
-                      We strive for excellence in every aspect of our business, from product selection to customer service.
-                    </p>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <div className="flex items-center gap-3 mb-2">
-                      <Users className="h-6 w-6 text-primary" />
-                      <CardTitle>Community</CardTitle>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-muted-foreground">
-                      We're building more than a store—we're creating a community of satisfied customers who trust us with their needs.
-                    </p>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-
-            {/* Mission */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-2xl">Our Mission</CardTitle>
-                <CardDescription>What drives us forward</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-lg text-muted-foreground">
-                  To provide exceptional products and services that enhance our customers' lives while maintaining the highest standards 
-                  of quality, integrity, and customer satisfaction. We aim to be the most trusted and preferred e-commerce destination 
-                  for customers worldwide.
-                </p>
-              </CardContent>
-            </Card>
-
-            {/* Stats */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-              <Card className="text-center">
-                <CardContent className="pt-6">
-                  <div className="text-3xl font-bold text-primary mb-2">50K+</div>
-                  <div className="text-sm text-muted-foreground">Happy Customers</div>
-                </CardContent>
-              </Card>
-              <Card className="text-center">
-                <CardContent className="pt-6">
-                  <div className="text-3xl font-bold text-primary mb-2">10K+</div>
-                  <div className="text-sm text-muted-foreground">Products</div>
-                </CardContent>
-              </Card>
-              <Card className="text-center">
-                <CardContent className="pt-6">
-                  <div className="text-3xl font-bold text-primary mb-2">100+</div>
-                  <div className="text-sm text-muted-foreground">Countries</div>
-                </CardContent>
-              </Card>
-              <Card className="text-center">
-                <CardContent className="pt-6">
-                  <div className="text-3xl font-bold text-primary mb-2">24/7</div>
-                  <div className="text-sm text-muted-foreground">Support</div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-};
+        ))}
+      </div>
+      <Button asChild size="lg" className="mt-12 h-12 rounded-full px-8 text-base">
+        <Link href="/search">Shop all products</Link>
+      </Button>
+    </section>
+  </div>
+);
 
 export default AboutUsPage;
-

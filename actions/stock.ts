@@ -1,11 +1,13 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
 // Get all products with their variants and stock info (for the stock page)
 export async function getProductsWithVariantsStock() {
   try {
+    await requireAdmin();
     const products = await prisma.product.findMany({
       select: {
         id: true,
@@ -32,6 +34,7 @@ export async function getProductsWithVariantsStock() {
 // Get variants for a specific product (used in Add Stock dialog)
 export async function getVariantsByProductId(productId: string) {
   try {
+    await requireAdmin();
     const variants = await prisma.productVariant.findMany({
       where: { prodId: productId },
       include: {
@@ -49,6 +52,7 @@ export async function getVariantsByProductId(productId: string) {
 // Update stock quantity for a single variant
 export async function updateStockQty(variantId: string, qty: number) {
   try {
+    await requireAdmin();
     const existingStock = await prisma.stock.findUnique({
       where: { prodVariantId: variantId },
     });
@@ -80,6 +84,7 @@ export async function bulkUpdateStock(
   updates: { variantId: string; qty: number }[]
 ) {
   try {
+    await requireAdmin();
     for (const update of updates) {
       const existingStock = await prisma.stock.findUnique({
         where: { prodVariantId: update.variantId },
@@ -111,6 +116,7 @@ export async function bulkUpdateStock(
 // Delete stock for a variant (sets it to no stock record)
 export async function deleteStock(variantId: string) {
   try {
+    await requireAdmin();
     await prisma.stock.deleteMany({
       where: { prodVariantId: variantId },
     });

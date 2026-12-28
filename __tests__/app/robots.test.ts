@@ -46,7 +46,7 @@ describe("robots", () => {
 
     const { default: robots } = await import("@/app/robots");
     const result = robots();
-    const disallowed = result.rules[0].disallow;
+    const disallowed = [result.rules].flat()[0].disallow;
 
     expect(disallowed).toContain("/auth");
     expect(disallowed).toContain("/dashboard");

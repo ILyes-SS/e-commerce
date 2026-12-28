@@ -1,6 +1,5 @@
 import type { NextConfig } from "next";
-
-const dns = require("dns");
+import dns from "node:dns";
 
 // ⚠️ Force IPv4 - this fixes many 'fetch failed' errors in Node 18+
 dns.setDefaultResultOrder("ipv4first");

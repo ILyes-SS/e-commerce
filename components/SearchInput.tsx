@@ -1,34 +1,19 @@
-"use client";
-
-import React, { useState, KeyboardEvent } from "react";
-import { useRouter } from "next/navigation";
-import { Input } from "./ui/input";
+import Form from "next/form";
 import { Search } from "lucide-react";
+import { Input } from "./ui/input";
 
-const SearchInput = () => {
-  const [searchQuery, setSearchQuery] = useState("");
-  const router = useRouter();
-
-  const handleSearch = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && searchQuery.trim()) {
-      router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
-    }
-  };
-
-  return (
-    <div className="flex items-center flex-1 justify-center gap-2">
-      <div className="relative w-1/2">
-        <Input
-          className="w-full pr-10"
-          placeholder="Search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          onKeyDown={handleSearch}
-        />
-        <Search className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-      </div>
-    </div>
-  );
-};
+const SearchInput = () => (
+  <Form action="/search" role="search" className="relative hidden md:block">
+    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+    <Input
+      type="search"
+      name="q"
+      required
+      aria-label="Search products"
+      placeholder="Search products"
+      className="w-52 rounded-full border-transparent bg-secondary pl-9 transition-[width] focus:w-72"
+    />
+  </Form>
+);
 
 export default SearchInput;

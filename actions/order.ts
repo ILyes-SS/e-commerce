@@ -2,86 +2,138 @@
 
 import prisma from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { getUser } from "@/lib/supabase/server";
 
 export interface CreateOrderData {
   name: string;
   email: string;
   phone: string;
   wilayaId: string;
-  customerId?: string | null;
   items: {
     prodVariantId: string;
     quantity: number;
+    /** Price the customer saw. Only compared with the database, never charged. */
     priceAtPurchase: number;
   }[];
-  total: number;
+}
+
+/** An order problem the customer can act on, so its message is safe to show. */
+class OrderError extends Error {
+  constructor(message: string, public prices?: Record<string, number>) {
+    super(message);
+  }
 }
 
 export async function createOrder(orderData: CreateOrderData) {
   try {
-    // Use a transaction to ensure both order creation and stock decrement are atomic
+    const { items, wilayaId } = orderData;
+    const name = orderData.name?.trim();
+    const email = orderData.email?.trim();
+    const phone = orderData.phone?.trim();
+
+    if (!name || !email || !phone) {
+      throw new OrderError("Please fill in your name, email and phone number.");
+    }
+    if (!items?.length) throw new OrderError("Your cart is empty.");
+    if (items.some((i) => !Number.isInteger(i.quantity) || i.quantity < 1)) {
+      throw new OrderError("One of the quantities in your cart is not valid.");
+    }
+
+    // The customer comes from the session, never from the browser's payload
+    const customerId = (await getUser())?.id ?? null;
+
+    // Order creation and stock decrement must succeed or fail together
     const order = await prisma.$transaction(async (tx) => {
-      // Create the order
+      const variants = await tx.productVariant.findMany({
+        where: { id: { in: items.map((i) => i.prodVariantId) } },
+        include: { product: { select: { name: true } } },
+      });
+      const variantById = new Map(variants.map((v) => [v.id, v]));
+      const wilaya = await tx.wilaya.findUnique({ where: { id: wilayaId } });
+      if (!wilaya) throw new OrderError("Please select a wilaya.");
+
+      for (const item of items) {
+        if (!variantById.has(item.prodVariantId)) {
+          throw new OrderError(
+            "A product in your cart is no longer sold. Remove it and try again."
+          );
+        }
+      }
+      if (
+        items.some(
+          (i) => variantById.get(i.prodVariantId)!.price !== i.priceAtPurchase
+        )
+      ) {
+        throw new OrderError(
+          "Some prices changed since you filled your cart. Check the new total, then order again.",
+          Object.fromEntries(variants.map((v) => [v.id, v.price]))
+        );
+      }
+
+      for (const item of items) {
+        // Conditional update: two customers can't both buy the last unit
+        const { count } = await tx.stock.updateMany({
+          where: {
+            prodVariantId: item.prodVariantId,
+            qty: { gte: item.quantity },
+          },
+          data: { qty: { decrement: item.quantity } },
+        });
+        if (count === 0) {
+          throw new OrderError(
+            `Not enough stock left for ${variantById.get(item.prodVariantId)!.product.name}.`
+          );
+        }
+      }
+
+      const subtotal = items.reduce(
+        (sum, i) => sum + i.quantity * i.priceAtPurchase,
+        0
+      );
       const newOrder = await tx.order.create({
         data: {
-          name: orderData.name,
-          email: orderData.email,
-          phone: orderData.phone,
-          total: Math.round(orderData.total),
+          name,
+          email,
+          phone,
+          total: Math.round(subtotal + wilaya.price),
           status: "PENDING",
-          wilayaId: orderData.wilayaId,
-          customerId: orderData.customerId || null,
+          wilayaId,
+          customerId,
           items: {
-            create: orderData.items.map((item) => ({
+            create: items.map((item) => ({
               quantity: item.quantity,
               priceAtPurchase: item.priceAtPurchase,
               prodVariantId: item.prodVariantId,
             })),
           },
         },
-        include: {
-          items: true,
-          wilaya: true,
-        },
+        include: { items: true, wilaya: true },
       });
 
-      // Decrement the stock for each ordered item
-      for (const item of orderData.items) {
-        await tx.productVariant.update({
-          where: { id: item.prodVariantId },
-          data: {
-            stock: {
-              update: {
-                qty: {
-                  decrement: item.quantity,
-                },
-              },
-            },
-          },
+      if (customerId) {
+        await tx.cartItem.deleteMany({
+          where: { cart: { userId: customerId } },
         });
-      }
-
-      // Clear the cart after order creation, for logged-in users
-      if (orderData.customerId) {
-        const cart = await tx.cart.findUnique({
-          where: { userId: orderData.customerId },
-        });
-
-        if (cart) {
-          await tx.cartItem.deleteMany({
-            where: { cartId: cart.id },
-          });
-        }
       }
 
       return newOrder;
     });
 
     revalidatePath("/checkout");
-    return { success: true, order };
+    return { success: true as const, order };
   } catch (error) {
+    if (error instanceof OrderError) {
+      return {
+        success: false as const,
+        error: error.message,
+        prices: error.prices,
+      };
+    }
     console.error("Error creating order:", error);
-    throw error;
+    return {
+      success: false as const,
+      error: "Failed to create order. Please try again.",
+    };
   }
 }
 

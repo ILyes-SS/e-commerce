@@ -86,7 +86,7 @@ describe("Cart Server Actions", () => {
       expect(prismaMock.cartItem.create).toHaveBeenCalledOnce();
     });
 
-    it("should return error when cartId is undefined", async () => {
+    it("should leave the database alone for a guest cart (no cartId)", async () => {
       const cartItem = {
         id: "pv-1",
         title: "Test",
@@ -102,8 +102,8 @@ describe("Cart Server Actions", () => {
 
       const result = await addToCartDb(undefined, cartItem);
 
-      expect(result.success).toBe(false);
-      expect(result.error).toBeDefined();
+      expect(result.success).toBe(true);
+      expect(prismaMock.cartItem.create).not.toHaveBeenCalled();
     });
 
     it("should return error when cartItem.id is empty", async () => {
@@ -139,10 +139,11 @@ describe("Cart Server Actions", () => {
       });
     });
 
-    it("should return error when cartId is undefined", async () => {
+    it("should leave the database alone for a guest cart (no cartId)", async () => {
       const result = await clearCartDb(undefined);
 
-      expect(result.success).toBe(false);
+      expect(result.success).toBe(true);
+      expect(prismaMock.cartItem.deleteMany).not.toHaveBeenCalled();
     });
   });
 
@@ -165,9 +166,10 @@ describe("Cart Server Actions", () => {
       expect(result.success).toBe(false);
     });
 
-    it("should return error when cartId is empty", async () => {
+    it("should leave the database alone for a guest cart (no cartId)", async () => {
       const result = await increaseItemQuantityDb("pv-1", "");
-      expect(result.success).toBe(false);
+      expect(result.success).toBe(true);
+      expect(prismaMock.cartItem.updateMany).not.toHaveBeenCalled();
     });
   });
 

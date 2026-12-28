@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import prisma from "@/lib/prisma";
+import { redirect } from "next/navigation";
+import { isAdmin } from "@/lib/auth";
 import Image from "next/image";
 import {
   Table,
@@ -58,6 +60,8 @@ const getStatusColor = (status: OrderStatus) => {
 };
 
 export default async function OrdersPage() {
+  // Pages render in parallel with the layout, so its redirect alone would not protect this data.
+  if (!(await isAdmin())) redirect("/");
   const orders = await getOrders();
 
   const totalOrders = orders.length;

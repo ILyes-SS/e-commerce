@@ -35,8 +35,6 @@ export async function getCartWithItems(
   }
 }
 
-export async function createCart() {}
-
 export async function addToCartDb(
   cartId: string | undefined,
   cartItem: CartItem
@@ -70,8 +68,6 @@ export async function addToCartDb(
   }
 }
 
-export async function removeFromCart() {}
-
 export async function clearCartDb(cartId: string | undefined) {
   try {
     if (!cartId) {
@@ -99,7 +95,7 @@ export async function decreaseItemQuantityDb(
     if (!cartId) {
       return { success: true };
     }
-    let item = await prisma.cartItem.updateManyAndReturn({
+    const item = await prisma.cartItem.updateManyAndReturn({
       where: {
         prodVariantId: variantId,
         cartId,
