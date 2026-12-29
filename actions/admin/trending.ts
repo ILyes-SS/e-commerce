@@ -10,15 +10,11 @@ export async function getTrendingProducts() {
     const trending = await prisma.trending.findMany({
       include: {
         product: {
-          include: {
-            category: true,
-            brand: true,
-            variants: {
-              include: {
-                stock: true,
-              },
-              take: 1,
-            },
+          select: {
+            name: true,
+            image: true,
+            category: { select: { title: true } },
+            brand: { select: { title: true } },
           },
         },
       },
@@ -33,17 +29,9 @@ export async function getTrendingProducts() {
 export async function getAvailableProductsForTrending() {
   try {
     await requireAdmin();
-    // Get products that are not already in trending
-    const trendingProdIds = await prisma.trending.findMany({
-      select: { prodId: true },
-    });
-    
     const products = await prisma.product.findMany({
-      where: {
-        id: {
-          notIn: trendingProdIds.map((t) => t.prodId),
-        },
-      },
+      where: { trending: null },
+      select: { id: true, name: true },
       orderBy: { name: "asc" },
     });
     return { success: true, data: products };

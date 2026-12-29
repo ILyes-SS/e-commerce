@@ -1,36 +1,25 @@
 "use client";
-
-import { useState, useEffect } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { useState } from "react";
+import { Plus } from "lucide-react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  DialogFooter,
-  DialogClose,
-} from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Plus, Pencil, Trash2 } from "lucide-react";
-import { toast } from "sonner";
-import {
-  getVariants,
   createVariant,
-  updateVariant,
   deleteVariant,
-  type VariantData,
+  updateVariant,
 } from "@/actions/admin/variants";
-import { getProducts } from "@/actions/admin/products";
+import DataTable from "@/components/admin/DataTable";
+import {
+  Field,
+  FormDialog,
+  number,
+  optional,
+  RowActions,
+  run,
+  SelectField,
+  text,
+} from "@/components/admin/form";
+import { StockBadge, Thumb, VariantLabel } from "@/components/admin/ui";
+import { Button } from "@/components/ui/button";
+import { formatPrice } from "@/lib/utils";
 
 type Variant = {
   id: string;
@@ -40,372 +29,171 @@ type Variant = {
   size: string | null;
   unit: string | null;
   prodId: string;
-  product: { id: string; name: string; image: string };
-  stock: { id: string; qty: number } | null;
+  product: { name: string; image: string; lowStock: number };
+  stock: { qty: number } | null;
+  _count: { orderItems: number };
 };
-
 type Product = { id: string; name: string };
 
-export default function VariantsTab() {
-  const [variants, setVariants] = useState<Variant[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editingVariant, setEditingVariant] = useState<Variant | null>(null);
-
-  const [formData, setFormData] = useState<VariantData>({
-    price: 0,
-    compareAtPrice: null,
-    color: null,
-    size: null,
-    unit: null,
-    prodId: "",
-    stockQty: 0,
-  });
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  async function loadData() {
-    setLoading(true);
-    const [variantsRes, productsRes] = await Promise.all([
-      getVariants(),
-      getProducts(),
-    ]);
-
-    if (variantsRes.success && variantsRes.data) {
-      setVariants(variantsRes.data as Variant[]);
-    }
-    if (productsRes.success && productsRes.data) {
-      setProducts(productsRes.data as Product[]);
-    }
-    setLoading(false);
-  }
-
-  function resetForm() {
-    setFormData({
-      price: 0,
-      compareAtPrice: null,
-      color: null,
-      size: null,
-      unit: null,
-      prodId: "",
-      stockQty: 0,
-    });
-    setEditingVariant(null);
-  }
-
-  function openEditDialog(variant: Variant) {
-    setEditingVariant(variant);
-    setFormData({
-      price: variant.price,
-      compareAtPrice: variant.compareAtPrice,
-      color: variant.color,
-      size: variant.size,
-      unit: variant.unit,
-      prodId: variant.prodId,
-      stockQty: variant.stock?.qty ?? 0,
-    });
-    setIsDialogOpen(true);
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-
-    if (!formData.prodId || formData.price <= 0) {
-      toast.error("Please select a product and enter a valid price");
-      return;
-    }
-
-    if (editingVariant) {
-      const result = await updateVariant(editingVariant.id, formData);
-      if (result.success) {
-        toast.success("Variant updated successfully");
-        loadData();
-        setIsDialogOpen(false);
-        resetForm();
-      } else {
-        toast.error(result.error || "Failed to update variant");
-      }
-    } else {
-      const result = await createVariant(formData);
-      if (result.success) {
-        toast.success("Variant created successfully");
-        loadData();
-        setIsDialogOpen(false);
-        resetForm();
-      } else {
-        toast.error(result.error || "Failed to create variant");
-      }
-    }
-  }
-
-  async function handleDelete(id: string) {
-    if (!confirm("Are you sure you want to delete this variant?")) return;
-
-    const result = await deleteVariant(id);
-    if (result.success) {
-      toast.success("Variant deleted successfully");
-      loadData();
-    } else {
-      toast.error(result.error || "Failed to delete variant");
-    }
-  }
-
-  function formatPrice(price: number) {
-    return new Intl.NumberFormat("en-DZ", {
-      style: "currency",
-      currency: "DZD",
-    }).format(price);
-  }
-
-  if (loading) {
-    return <div className="text-center py-8">Loading variants...</div>;
-  }
-
+function VariantForm({
+  variant,
+  products,
+  onClose,
+}: {
+  variant?: Variant;
+  products: Product[];
+  onClose: () => void;
+}) {
   return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h2 className="text-xl font-semibold">Product Variants ({variants.length})</h2>
-        <Dialog open={isDialogOpen} onOpenChange={(open) => {
-          setIsDialogOpen(open);
-          if (!open) resetForm();
-        }}>
-          <DialogTrigger asChild>
-            <Button>
-              <Plus className="h-4 w-4 mr-2" />
-              Add Variant
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>
-                {editingVariant ? "Edit Variant" : "Add New Variant"}
-              </DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="product">Product *</Label>
-                <select
-                  id="product"
-                  value={formData.prodId}
-                  onChange={(e) =>
-                    setFormData({ ...formData, prodId: e.target.value })
-                  }
-                  className="w-full h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
-                  required
-                >
-                  <option value="">Select product</option>
-                  {products.map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+    <FormDialog
+      title={variant ? `Edit ${variant.product.name}` : "Add variant"}
+      onClose={onClose}
+      onSave={(form) => {
+        const stockQty = number(form, "stockQty") ?? 0;
+        const data = {
+          prodId: text(form, "prodId"),
+          price: number(form, "price") ?? 0,
+          compareAtPrice: number(form, "compareAtPrice"),
+          color: optional(form, "color"),
+          size: optional(form, "size"),
+          unit: optional(form, "unit"),
+          // Only send stock that was edited, or a sale made meanwhile would be undone
+          stockQty: stockQty === variant?.stock?.qty ? undefined : stockQty,
+        };
+        return variant
+          ? run(updateVariant(variant.id, data), "Variant updated")
+          : run(createVariant(data), "Variant added");
+      }}
+    >
+      <SelectField
+        label="Product"
+        name="prodId"
+        required
+        wide
+        placeholder="Select a product"
+        options={products.map(({ id, name }) => ({ id, label: name }))}
+        defaultValue={variant?.prodId}
+      />
+      <Field
+        label="Price (DA)"
+        name="price"
+        type="number"
+        min="0.01"
+        step="0.01"
+        required
+        defaultValue={variant?.price}
+      />
+      <Field
+        label="Price before discount"
+        name="compareAtPrice"
+        type="number"
+        min="0"
+        step="0.01"
+        defaultValue={variant?.compareAtPrice ?? ""}
+      />
+      <Field
+        label="Color"
+        name="color"
+        placeholder="Black"
+        defaultValue={variant?.color ?? ""}
+      />
+      <Field
+        label="Size"
+        name="size"
+        placeholder="M"
+        defaultValue={variant?.size ?? ""}
+      />
+      <Field
+        label="Unit"
+        name="unit"
+        placeholder="Pack of 6"
+        defaultValue={variant?.unit ?? ""}
+      />
+      <Field
+        label="Stock"
+        name="stockQty"
+        type="number"
+        min="0"
+        required
+        defaultValue={variant?.stock?.qty ?? 0}
+      />
+    </FormDialog>
+  );
+}
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="price">Price (DZD) *</Label>
-                  <Input
-                    id="price"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={formData.price}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        price: parseFloat(e.target.value) || 0,
-                      })
-                    }
-                    placeholder="0.00"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="compareAtPrice">Compare at Price</Label>
-                  <Input
-                    id="compareAtPrice"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={formData.compareAtPrice ?? ""}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        compareAtPrice: e.target.value
-                          ? parseFloat(e.target.value)
-                          : null,
-                      })
-                    }
-                    placeholder="Original price"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="color">Color</Label>
-                  <Input
-                    id="color"
-                    value={formData.color ?? ""}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        color: e.target.value || null,
-                      })
-                    }
-                    placeholder="Red, Blue..."
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="size">Size</Label>
-                  <Input
-                    id="size"
-                    value={formData.size ?? ""}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        size: e.target.value || null,
-                      })
-                    }
-                    placeholder="S, M, L..."
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="unit">Unit</Label>
-                  <Input
-                    id="unit"
-                    value={formData.unit ?? ""}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        unit: e.target.value || null,
-                      })
-                    }
-                    placeholder="kg, pack..."
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="stockQty">Stock Quantity</Label>
-                <Input
-                  id="stockQty"
-                  type="number"
-                  min="0"
-                  value={formData.stockQty ?? 0}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      stockQty: parseInt(e.target.value) || 0,
-                    })
-                  }
-                  placeholder="0"
-                />
-              </div>
-
-              <DialogFooter>
-                <DialogClose asChild>
-                  <Button type="button" variant="outline">
-                    Cancel
-                  </Button>
-                </DialogClose>
-                <Button type="submit">
-                  {editingVariant ? "Update" : "Create"} Variant
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
-
-      <div className="border rounded-lg">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Product</TableHead>
-              <TableHead>Price</TableHead>
-              <TableHead>Compare At</TableHead>
-              <TableHead>Color</TableHead>
-              <TableHead>Size</TableHead>
-              <TableHead>Unit</TableHead>
-              <TableHead>Stock</TableHead>
-              <TableHead className="w-24">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {variants.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                  No variants found. Add your first variant!
-                </TableCell>
-              </TableRow>
-            ) : (
-              variants.map((variant) => (
-                <TableRow key={variant.id}>
-                  <TableCell className="font-medium">
-                    <div className="flex items-center gap-2">
-                      <img
-                        src={variant.product.image}
-                        alt={variant.product.name}
-                        className="w-8 h-8 object-cover rounded"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src =
-                            "https://placehold.co/32x32?text=No";
-                        }}
-                      />
-                      {variant.product.name}
-                    </div>
-                  </TableCell>
-                  <TableCell>{formatPrice(variant.price)}</TableCell>
-                  <TableCell>
-                    {variant.compareAtPrice
-                      ? formatPrice(variant.compareAtPrice)
-                      : "-"}
-                  </TableCell>
-                  <TableCell>{variant.color || "-"}</TableCell>
-                  <TableCell>{variant.size || "-"}</TableCell>
-                  <TableCell>{variant.unit || "-"}</TableCell>
-                  <TableCell>
-                    <span
-                      className={`px-2 py-1 rounded text-xs font-medium ${
-                        (variant.stock?.qty ?? 0) === 0
-                          ? "bg-destructive/10 text-destructive"
-                          : (variant.stock?.qty ?? 0) < 10
-                          ? "bg-yellow-100 text-yellow-700"
-                          : "bg-green-100 text-green-700"
-                      }`}
-                    >
-                      {variant.stock?.qty ?? 0}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => openEditDialog(variant)}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => handleDelete(variant.id)}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
+export default function VariantsTab({
+  variants,
+  products,
+}: {
+  variants: Variant[];
+  products: Product[];
+}) {
+  const [editing, setEditing] = useState<Variant | "new">();
+  return (
+    <>
+      <DataTable
+        rows={variants}
+        empty="No variants yet. Add one so customers can buy a product."
+        searchText={(v) =>
+          [v.product.name, v.color, v.size, v.unit].join(" ")
+        }
+        toolbar={
+          <Button className="h-10" onClick={() => setEditing("new")}>
+            <Plus /> Add variant
+          </Button>
+        }
+        columns={[
+          {
+            label: "Product",
+            cell: (v) => (
+              <span className="flex items-center gap-3">
+                <Thumb src={v.product.image} /> {v.product.name}
+              </span>
+            ),
+          },
+          { label: "Variant", cell: (v) => <VariantLabel {...v} /> },
+          {
+            label: "Price",
+            cell: (v) => (
+              <span className="tabular-nums">
+                {formatPrice(v.price)}{" "}
+                {v.compareAtPrice && (
+                  <s className="text-muted-foreground">
+                    {formatPrice(v.compareAtPrice)}
+                  </s>
+                )}
+              </span>
+            ),
+          },
+          {
+            label: "Stock",
+            cell: (v) => (
+              <span className="flex items-center gap-2 tabular-nums">
+                {v.stock?.qty ?? 0}
+                <StockBadge qty={v.stock?.qty ?? 0} low={v.product.lowStock} />
+              </span>
+            ),
+          },
+        ]}
+        actions={(v) => (
+          <RowActions
+            name={`this ${v.product.name} variant`}
+            onEdit={() => setEditing(v)}
+            onDelete={() => run(deleteVariant(v.id), "Variant deleted")}
+            blocked={
+              v._count.orderItems > 0 &&
+              "It is part of an order. Set its stock to 0 instead."
+            }
+          />
+        )}
+      />
+      {editing && (
+        <VariantForm
+          variant={editing === "new" ? undefined : editing}
+          products={products}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
+    </>
   );
 }

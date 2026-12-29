@@ -89,3 +89,20 @@ export async function deleteCarouselSlide(id: string) {
     return { success: false, error: "Failed to delete carousel slide" };
   }
 }
+
+/** Saves the slides in the given order. */
+export async function reorderCarouselSlides(ids: string[]) {
+  try {
+    await requireAdmin();
+    await prisma.$transaction(
+      ids.map((id, sortOrder) =>
+        prisma.carouselSlide.update({ where: { id }, data: { sortOrder } })
+      )
+    );
+    revalidatePath("/products-management");
+    return { success: true };
+  } catch (error) {
+    console.error("Error reordering carousel slides:", error);
+    return { success: false, error: "Failed to reorder slides" };
+  }
+}

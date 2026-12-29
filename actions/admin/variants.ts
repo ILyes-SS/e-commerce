@@ -19,8 +19,9 @@ export async function getVariants() {
     await requireAdmin();
     const variants = await prisma.productVariant.findMany({
       include: {
-        product: true,
-        stock: true,
+        product: { select: { name: true, image: true, lowStock: true } },
+        stock: { select: { qty: true } },
+        _count: { select: { orderItems: true } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -123,14 +124,12 @@ export async function updateVariant(id: string, data: Partial<VariantData>) {
 export async function deleteVariant(id: string) {
   try {
     await requireAdmin();
-    // Delete stock first (if exists)
-    await prisma.stock.deleteMany({
-      where: { prodVariantId: id },
-    });
-    
-    await prisma.productVariant.delete({
-      where: { id },
-    });
+    // All or nothing: a variant that was ordered can't go, and must keep its stock
+    await prisma.$transaction([
+      prisma.stock.deleteMany({ where: { prodVariantId: id } }),
+      prisma.cartItem.deleteMany({ where: { prodVariantId: id } }),
+      prisma.productVariant.delete({ where: { id } }),
+    ]);
     revalidatePath("/products-management");
     return { success: true };
   } catch (error) {

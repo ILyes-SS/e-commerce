@@ -13,6 +13,7 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus) {
       data: { status },
     });
     revalidatePath("/orders");
+    revalidatePath("/dashboard");
     return { success: true, data: order };
   } catch (error) {
     console.error("Error updating order status:", error);
