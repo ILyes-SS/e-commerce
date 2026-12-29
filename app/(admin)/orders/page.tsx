@@ -1,322 +1,240 @@
 export const dynamic = "force-dynamic";
 
-import prisma from "@/lib/prisma";
+import Form from "next/form";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ChevronDown, Search } from "lucide-react";
+import prisma from "@/lib/prisma";
+import type { OrderStatus, Prisma } from "@/app/generated/prisma/client";
 import { isAdmin } from "@/lib/auth";
-import Image from "next/image";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { OrderStatus } from "@/app/generated/prisma/client";
+import { ORDER_STATUS, ORDER_STATUSES, orderRef } from "@/lib/order-status";
+import { cn, formatPrice } from "@/lib/utils";
+import { AdminPage, Thumb, VariantLabel } from "@/components/admin/ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import OrderStatusSelect from "./components/OrderStatusSelect";
 
-async function getOrders() {
-  const orders = await prisma.order.findMany({
-    include: {
-      items: {
-        include: {
-          productVariant: {
-            include: {
-              product: true,
+const PAGE_SIZE = 20;
+
+type Params = { status?: string; q?: string; page?: string };
+
+function matching(q: string): Prisma.OrderWhereInput {
+  if (!q) return {};
+  const contains = { contains: q, mode: "insensitive" as const };
+  return {
+    OR: [
+      { name: contains },
+      { email: contains },
+      { phone: contains },
+      { id: { startsWith: q.replace(/^#/, "").toLowerCase() } },
+    ],
+  };
+}
+
+export default async function OrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Params>;
+}) {
+  // Pages render in parallel with the layout, so its redirect alone would not protect this data.
+  if (!(await isAdmin())) redirect("/");
+
+  const params = await searchParams;
+  const q = String(params.q ?? "").trim();
+  const status = ORDER_STATUSES.find((s) => s === params.status);
+  const page = Math.min(Math.max(parseInt(params.page ?? "") || 1, 1), 100_000);
+  const where = matching(q);
+
+  const [byStatus, orders] = await Promise.all([
+    prisma.order.groupBy({ by: ["status"], where, _count: true }),
+    prisma.order.findMany({
+      where: { ...where, status },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        total: true,
+        status: true,
+        wilaya: { select: { name: true } },
+        items: {
+          select: {
+            id: true,
+            quantity: true,
+            priceAtPurchase: true,
+            productVariant: {
+              select: {
+                color: true,
+                size: true,
+                unit: true,
+                product: { select: { name: true, image: true } },
+              },
             },
           },
         },
       },
-      wilaya: true,
-      customer: true,
-    },
-    orderBy: {
-      id: "desc",
-    },
-  });
-  return orders;
-}
+      orderBy: { id: "desc" },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }),
+  ]);
 
-const getStatusColor = (status: OrderStatus) => {
-  switch (status) {
-    case "PENDING":
-      return "bg-amber-500/20 text-amber-600 border-amber-500/30";
-    case "PROCESSING":
-      return "bg-blue-500/20 text-blue-600 border-blue-500/30";
-    case "SHIPPED":
-      return "bg-emerald-500/20 text-emerald-600 border-emerald-500/30";
-    case "CANCELLED":
-      return "bg-red-500/20 text-red-600 border-red-500/30";
-    default:
-      return "bg-gray-500/20 text-gray-600 border-gray-500/30";
-  }
-};
-
-export default async function OrdersPage() {
-  // Pages render in parallel with the layout, so its redirect alone would not protect this data.
-  if (!(await isAdmin())) redirect("/");
-  const orders = await getOrders();
-
-  const totalOrders = orders.length;
-  const pendingOrders = orders.filter((o) => o.status === "PENDING").length;
-  const processingOrders = orders.filter(
-    (o) => o.status === "PROCESSING"
-  ).length;
-  const shippedOrders = orders.filter((o) => o.status === "SHIPPED").length;
-  const cancelledOrders = orders.filter((o) => o.status === "CANCELLED").length;
-  const totalRevenue = orders
-    .filter((o) => o.status !== "CANCELLED")
-    .reduce((sum, o) => sum + o.total, 0);
+  const count = (key?: OrderStatus) =>
+    byStatus.reduce(
+      (sum, s) => sum + (!key || s.status === key ? s._count : 0),
+      0
+    );
+  const pages = Math.max(Math.ceil(count(status) / PAGE_SIZE), 1);
+  const href = (next: Params) =>
+    `/orders?${new URLSearchParams(
+      Object.entries({ q, status, ...next }).filter(
+        (entry): entry is [string, string] => !!entry[1]
+      )
+    )}`;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-6 md:p-8">
-      <div className="max-w-7xl mx-auto space-y-8">
-        {/* Header */}
-        <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-slate-900 to-slate-600 bg-clip-text text-transparent">
-            Orders Management
-          </h1>
-          <p className="text-muted-foreground">
-            View and manage all customer orders
-          </p>
-        </div>
-
-        {/* Stats Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          <Card className="bg-white/80 backdrop-blur-sm border-slate-200/50 shadow-sm">
-            <CardHeader className="pb-2">
-              <CardDescription className="text-xs uppercase tracking-wider">
-                Total Orders
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold text-slate-900">{totalOrders}</p>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-amber-50/80 backdrop-blur-sm border-amber-200/50 shadow-sm">
-            <CardHeader className="pb-2">
-              <CardDescription className="text-xs uppercase tracking-wider text-amber-700">
-                Pending
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold text-amber-600">
-                {pendingOrders}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-blue-50/80 backdrop-blur-sm border-blue-200/50 shadow-sm">
-            <CardHeader className="pb-2">
-              <CardDescription className="text-xs uppercase tracking-wider text-blue-700">
-                Processing
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold text-blue-600">
-                {processingOrders}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-emerald-50/80 backdrop-blur-sm border-emerald-200/50 shadow-sm">
-            <CardHeader className="pb-2">
-              <CardDescription className="text-xs uppercase tracking-wider text-emerald-700">
-                Shipped
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold text-emerald-600">
-                {shippedOrders}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-red-50/80 backdrop-blur-sm border-red-200/50 shadow-sm">
-            <CardHeader className="pb-2">
-              <CardDescription className="text-xs uppercase tracking-wider text-red-700">
-                Cancelled
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold text-red-600">
-                {cancelledOrders}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-gradient-to-br from-slate-800 to-slate-900 shadow-sm">
-            <CardHeader className="pb-2">
-              <CardDescription className="text-xs uppercase tracking-wider text-slate-300">
-                Revenue
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-bold text-white">
-                {totalRevenue.toLocaleString()} DA
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Orders List */}
-        <div className="space-y-6">
-          {orders.length === 0 ? (
-            <Card className="bg-white/80 backdrop-blur-sm border-slate-200/50">
-              <CardContent className="py-12 text-center">
-                <p className="text-muted-foreground text-lg">
-                  No orders found.
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            orders.map((order) => (
-              <Card
-                key={order.id}
-                className="bg-white/80 backdrop-blur-sm border-slate-200/50 shadow-sm hover:shadow-md transition-shadow"
-              >
-                <CardHeader className="border-b border-slate-100">
-                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                    <div className="space-y-1">
-                      <CardTitle className="text-lg font-semibold flex items-center gap-3">
-                        Order #{order.id.slice(0, 8).toUpperCase()}
-                        <OrderStatusSelect
-                          orderId={order.id}
-                          currentStatus={order.status}
-                        />
-                      </CardTitle>
-                      <CardDescription className="space-y-0.5">
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                          <span>
-                            <span className="font-medium">Customer:</span>{" "}
-                            {order.name ?? "Guest"}
-                          </span>
-                          <span>
-                            <span className="font-medium">Email:</span>{" "}
-                            {order.email}
-                          </span>
-                          <span>
-                            <span className="font-medium">Phone:</span>{" "}
-                            {order.phone}
-                          </span>
-                        </div>
-                        <div className="text-sm">
-                          <span className="font-medium">Delivery:</span>{" "}
-                          {order.wilaya.name} ({order.wilaya.price} DA)
-                        </div>
-                      </CardDescription>
-                    </div>
-                    <div className="flex flex-col items-end gap-1">
-                      <span className="text-2xl font-bold text-slate-900">
-                        {order.total.toLocaleString()} DA
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {order.items.length} item
-                        {order.items.length !== 1 ? "s" : ""}
-                      </span>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="pt-4">
-                  <h4 className="font-semibold text-sm text-slate-700 mb-3">
-                    Order Items
-                  </h4>
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="hover:bg-transparent">
-                        <TableHead className="w-16">Image</TableHead>
-                        <TableHead>Product</TableHead>
-                        <TableHead>Variant</TableHead>
-                        <TableHead className="text-center">Qty</TableHead>
-                        <TableHead className="text-right">
-                          Unit Price
-                        </TableHead>
-                        <TableHead className="text-right">Subtotal</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {order.items.map((item) => (
-                        <TableRow key={item.id}>
-                          <TableCell>
-                            <div className="relative w-12 h-12 rounded-md overflow-hidden bg-slate-100">
-                              <Image
-                                src={
-                                  item.productVariant.product.image ||
-                                  "/placeholder.png"
-                                }
-                                alt={item.productVariant.product.name}
-                                fill
-                                className="object-cover"
-                              />
-                            </div>
-                          </TableCell>
-                          <TableCell className="font-medium">
-                            {item.productVariant.product.name}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              {item.productVariant.color && (
-                                <div className="flex items-center gap-1">
-                                  <div
-                                    className="w-4 h-4 rounded-full border border-slate-300"
-                                    style={{
-                                      backgroundColor: item.productVariant.color,
-                                    }}
-                                  />
-                                  <span className="text-xs text-muted-foreground">
-                                    {item.productVariant.color}
-                                  </span>
-                                </div>
-                              )}
-                              {item.productVariant.size && (
-                                <span className="text-xs bg-slate-100 px-2 py-0.5 rounded">
-                                  {item.productVariant.size}
-                                </span>
-                              )}
-                              {item.productVariant.unit && (
-                                <span className="text-xs text-muted-foreground">
-                                  {item.productVariant.unit}
-                                </span>
-                              )}
-                              {!item.productVariant.color &&
-                                !item.productVariant.size &&
-                                !item.productVariant.unit && (
-                                  <span className="text-xs text-muted-foreground">
-                                    Default
-                                  </span>
-                                )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            {item.quantity}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {item.priceAtPurchase.toLocaleString()} DA
-                          </TableCell>
-                          <TableCell className="text-right font-semibold">
-                            {(
-                              item.priceAtPurchase * item.quantity
-                            ).toLocaleString()}{" "}
-                            DA
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </div>
+    <AdminPage title="Orders" description="Call, prepare and ship orders.">
+      <div className="space-y-4">
+        <Form action="/orders" className="flex gap-2 sm:max-w-md">
+          {status && <input type="hidden" name="status" value={status} />}
+          <Input
+            key={q}
+            type="search"
+            name="q"
+            defaultValue={q}
+            aria-label="Search orders"
+            placeholder="Name, phone, email or order number"
+            className="h-10 bg-card"
+          />
+          <Button className="h-10" aria-label="Search">
+            <Search />
+          </Button>
+        </Form>
+        <nav
+          aria-label="Filter by status"
+          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0"
+        >
+          {[undefined, ...ORDER_STATUSES].map((key) => (
+            <Link
+              key={key ?? "all"}
+              href={href({ status: key })}
+              prefetch={false}
+              aria-current={key === status ? "page" : undefined}
+              className={cn(
+                "flex h-10 shrink-0 items-center gap-2 rounded-full border bg-card px-4 text-sm font-medium transition-colors hover:bg-accent",
+                key === status &&
+                  "border-primary bg-primary text-primary-foreground hover:bg-primary"
+              )}
+            >
+              {key && (
+                <span
+                  aria-hidden
+                  className={cn("size-2 rounded-full", ORDER_STATUS[key].dot)}
+                />
+              )}
+              {key ? ORDER_STATUS[key].label : "All"}
+              <span className="tabular-nums opacity-70">{count(key)}</span>
+            </Link>
+          ))}
+        </nav>
       </div>
-    </div>
+
+      {orders.length === 0 ? (
+        <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
+          {q || status || page > 1
+            ? "No order matches these filters."
+            : "No orders yet."}
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {orders.map((order) => (
+            <li key={order.id} className="rounded-xl border bg-card">
+              <div className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-3 p-4 sm:grid-cols-[1fr_auto_auto] sm:items-center sm:px-5">
+                <div className="min-w-0">
+                  <h2 className="font-sans font-semibold break-words">
+                    {order.name ?? "Guest"}
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    {orderRef(order.id)}, {order.wilaya.name}
+                  </p>
+                </div>
+                <p className="text-lg font-bold whitespace-nowrap tabular-nums">
+                  {formatPrice(order.total)}
+                </p>
+                <div className="max-sm:col-span-full">
+                  <OrderStatusSelect
+                    orderId={order.id}
+                    currentStatus={order.status}
+                  />
+                </div>
+                <p className="col-span-full flex flex-wrap gap-x-5 text-sm">
+                  <a
+                    href={`tel:${order.phone}`}
+                    className="py-1 font-medium underline underline-offset-4"
+                  >
+                    {order.phone}
+                  </a>
+                  <a
+                    href={`mailto:${order.email}`}
+                    className="py-1 break-all underline underline-offset-4"
+                  >
+                    {order.email}
+                  </a>
+                </p>
+              </div>
+              <details className="group border-t">
+                <summary className="flex list-none items-center gap-2 px-4 py-3 text-sm font-medium sm:px-5 [&::-webkit-details-marker]:hidden">
+                  <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+                  {order.items.length}{" "}
+                  {order.items.length === 1 ? "item" : "items"}
+                </summary>
+                <ul className="divide-y border-t px-4 sm:px-5">
+                  {order.items.map(({ productVariant, ...item }) => (
+                    <li key={item.id} className="flex items-center gap-3 py-3">
+                      <Thumb src={productVariant.product.image} />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium">
+                          {productVariant.product.name}
+                        </p>
+                        <VariantLabel {...productVariant} />
+                      </div>
+                      <div className="shrink-0 text-right text-sm tabular-nums">
+                        <p className="font-medium">
+                          {formatPrice(item.quantity * item.priceAtPurchase)}
+                        </p>
+                        <p className="text-muted-foreground">
+                          {item.quantity} × {formatPrice(item.priceAtPurchase)}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {pages > 1 && (
+        <nav
+          aria-label="Pages"
+          className="flex items-center justify-center gap-4 text-sm"
+        >
+          {page > 1 && (
+            <Button asChild variant="outline" className="h-10">
+              <Link href={href({ page: String(page - 1) })}>Previous</Link>
+            </Button>
+          )}
+          <span className="tabular-nums">
+            Page {page} of {pages}
+          </span>
+          {page < pages && (
+            <Button asChild variant="outline" className="h-10">
+              <Link href={href({ page: String(page + 1) })}>Next</Link>
+            </Button>
+          )}
+        </nav>
+      )}
+    </AdminPage>
   );
 }

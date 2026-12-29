@@ -21,14 +21,9 @@ export async function getProducts() {
     await requireAdmin();
     const products = await prisma.product.findMany({
       include: {
-        category: true,
-        brand: true,
-        variants: {
-          include: {
-            stock: true,
-          },
-        },
-        images: true,
+        category: { select: { title: true } },
+        brand: { select: { title: true } },
+        _count: { select: { variants: true } },
       },
       orderBy: { name: "asc" },
     });
@@ -114,9 +109,14 @@ export async function updateProduct(id: string, data: Partial<ProductData>) {
 export async function deleteProduct(id: string) {
   try {
     await requireAdmin();
-    await prisma.product.delete({
-      where: { id },
-    });
+    // Nothing else may still point at the product when it goes. Variants aren't
+    // removed for the admin: past orders need them, so the delete fails instead.
+    await prisma.$transaction([
+      prisma.trending.deleteMany({ where: { prodId: id } }),
+      prisma.wishlist.deleteMany({ where: { prodId: id } }),
+      prisma.productImage.deleteMany({ where: { productId: id } }),
+      prisma.product.delete({ where: { id } }),
+    ]);
     revalidatePath("/products-management");
     return { success: true };
   } catch (error) {

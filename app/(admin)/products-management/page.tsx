@@ -1,5 +1,20 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Package, Layers, Tag, FolderTree, ImageIcon, TrendingUp, MapPin } from "lucide-react";
+import { Suspense } from "react";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import prisma from "@/lib/prisma";
+import { isAdmin } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+import { AdminPage, ListSkeleton } from "@/components/admin/ui";
+import { getProducts } from "@/actions/admin/products";
+import { getVariants } from "@/actions/admin/variants";
+import { getBrands } from "@/actions/admin/brands";
+import { getAllCategories } from "@/actions/admin/categories";
+import { getCarouselSlides } from "@/actions/admin/carousel";
+import {
+  getAvailableProductsForTrending,
+  getTrendingProducts,
+} from "@/actions/admin/trending";
+import { getWilayasAdmin } from "@/actions/admin/wilayas";
 import ProductsTab from "./components/ProductsTab";
 import VariantsTab from "./components/VariantsTab";
 import BrandsTab from "./components/BrandsTab";
@@ -8,70 +23,126 @@ import CarouselTab from "./components/CarouselTab";
 import TrendingTab from "./components/TrendingTab";
 import WilayaTab from "./components/WilayaTab";
 
-export default function ProductsManagementPage() {
+export const dynamic = "force-dynamic";
+
+/** A failed read must not look like an empty shop. */
+function rows<T>(result: { success: boolean; data?: T; error?: string }) {
+  if (!result.success || !result.data) throw new Error(result.error);
+  return result.data;
+}
+
+// Each tab loads only its own data, on the server.
+const tabs = {
+  products: {
+    label: "Products",
+    load: async () => {
+      const [products, categories, brands] = await Promise.all([
+        getProducts(),
+        getAllCategories(),
+        getBrands(),
+      ]);
+      return (
+        <ProductsTab
+          products={rows(products)}
+          categories={rows(categories)}
+          brands={rows(brands)}
+        />
+      );
+    },
+  },
+  variants: {
+    label: "Variants",
+    load: async () => {
+      const [variants, products] = await Promise.all([
+        getVariants(),
+        prisma.product.findMany({
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+      ]);
+      return <VariantsTab variants={rows(variants)} products={products} />;
+    },
+  },
+  brands: {
+    label: "Brands",
+    load: async () => {
+      const [brands, categories] = await Promise.all([
+        getBrands(),
+        getAllCategories(),
+      ]);
+      return <BrandsTab brands={rows(brands)} categories={rows(categories)} />;
+    },
+  },
+  categories: {
+    label: "Categories",
+    load: async () => (
+      <CategoriesTab categories={rows(await getAllCategories())} />
+    ),
+  },
+  carousel: {
+    label: "Carousel",
+    load: async () => <CarouselTab slides={rows(await getCarouselSlides())} />,
+  },
+  trending: {
+    label: "Trending",
+    load: async () => {
+      const [trending, available] = await Promise.all([
+        getTrendingProducts(),
+        getAvailableProductsForTrending(),
+      ]);
+      return (
+        <TrendingTab trending={rows(trending)} available={rows(available)} />
+      );
+    },
+  },
+  wilaya: {
+    label: "Delivery",
+    load: async () => <WilayaTab wilayas={rows(await getWilayasAdmin())} />,
+  },
+};
+
+type Tab = keyof typeof tabs;
+
+const TabContent = ({ tab }: { tab: Tab }) => tabs[tab].load();
+
+export default async function ProductsManagementPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  // Pages render in parallel with the layout, so its redirect alone would not protect this data.
+  if (!(await isAdmin())) redirect("/");
+  const requested = (await searchParams).tab ?? "";
+  const tab = Object.hasOwn(tabs, requested) ? (requested as Tab) : "products";
+
   return (
-    <div className="container max-w-7xl py-8">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold font-heading">Products Management</h1>
-        <p className="text-muted-foreground mt-1">
-          Manage your products, variants, brands, categories, and more.
-        </p>
-      </div>
-
-      <Tabs defaultValue="products" className="w-full">
-        <TabsList className="grid w-full grid-cols-7 mb-6">
-          <TabsTrigger value="products" className="flex items-center gap-2">
-            <Package className="h-4 w-4" />
-            <span className="hidden sm:inline">Products</span>
-          </TabsTrigger>
-          <TabsTrigger value="variants" className="flex items-center gap-2">
-            <Layers className="h-4 w-4" />
-            <span className="hidden sm:inline">Variants</span>
-          </TabsTrigger>
-          <TabsTrigger value="brands" className="flex items-center gap-2">
-            <Tag className="h-4 w-4" />
-            <span className="hidden sm:inline">Brands</span>
-          </TabsTrigger>
-          <TabsTrigger value="categories" className="flex items-center gap-2">
-            <FolderTree className="h-4 w-4" />
-            <span className="hidden sm:inline">Categories</span>
-          </TabsTrigger>
-          <TabsTrigger value="carousel" className="flex items-center gap-2">
-            <ImageIcon className="h-4 w-4" />
-            <span className="hidden sm:inline">Carousel</span>
-          </TabsTrigger>
-          <TabsTrigger value="trending" className="flex items-center gap-2">
-            <TrendingUp className="h-4 w-4" />
-            <span className="hidden sm:inline">Trending</span>
-          </TabsTrigger>
-          <TabsTrigger value="wilaya" className="flex items-center gap-2">
-            <MapPin className="h-4 w-4" />
-            <span className="hidden sm:inline">Wilaya</span>
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="products">
-          <ProductsTab />
-        </TabsContent>
-        <TabsContent value="variants">
-          <VariantsTab />
-        </TabsContent>
-        <TabsContent value="brands">
-          <BrandsTab />
-        </TabsContent>
-        <TabsContent value="categories">
-          <CategoriesTab />
-        </TabsContent>
-        <TabsContent value="carousel">
-          <CarouselTab />
-        </TabsContent>
-        <TabsContent value="trending">
-          <TrendingTab />
-        </TabsContent>
-        <TabsContent value="wilaya">
-          <WilayaTab />
-        </TabsContent>
-      </Tabs>
-    </div>
+    <AdminPage
+      title="Catalogue"
+      description="Everything customers see in the shop, plus delivery prices."
+    >
+      <nav
+        aria-label="Catalogue sections"
+        className="-mx-4 flex gap-1 overflow-x-auto border-b px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
+      >
+        {Object.entries(tabs).map(([key, { label }]) => (
+          <Link
+            key={key}
+            href={`?tab=${key}`}
+            scroll={false}
+            prefetch={false}
+            aria-current={key === tab ? "page" : undefined}
+            className={cn(
+              "-mb-px shrink-0 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
+              key === tab && "border-foreground text-foreground"
+            )}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <Suspense key={tab} fallback={<ListSkeleton />}>
+        <TabContent tab={tab} />
+      </Suspense>
+    </AdminPage>
   );
 }

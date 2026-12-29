@@ -1,87 +1,70 @@
-"use client"
+"use client";
 
-import Link from "next/link"
-import { usePathname } from "next/navigation"
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   Package,
   ShoppingCart,
   Warehouse,
-} from "lucide-react"
-
+} from "lucide-react";
+import { LogoutButton } from "@/components/logout-button";
 import {
   Sidebar,
   SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
+  SidebarFooter,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
-} from "@/components/ui/sidebar"
+  useSidebar,
+} from "@/components/ui/sidebar";
 
 const navigationItems = [
-  {
-    title: "Dashboard",
-    href: "/dashboard",
-    icon: LayoutDashboard,
-  },
-  {
-    title: "Products Management",
-    href: "/products-management",
-    icon: Package,
-  },
-  {
-    title: "Orders",
-    href: "/orders",
-    icon: ShoppingCart,
-  },
-  {
-    title: "Stock",
-    href: "/stock",
-    icon: Warehouse,
-  },
-]
+  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { title: "Orders", href: "/orders", icon: ShoppingCart },
+  { title: "Catalogue", href: "/products-management", icon: Package },
+  { title: "Stock", href: "/stock", icon: Warehouse },
+];
 
 export function AdminSidebar() {
-  const pathname = usePathname()
+  const pathname = usePathname();
+  const { setOpenMobile } = useSidebar();
 
   return (
     <Sidebar>
-      <SidebarHeader className="border-b border-sidebar-border">
-        <div className="flex items-center gap-2 px-2 py-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Package className="h-4 w-4" />
-          </div>
-          <span className="font-semibold text-lg">Admin Panel</span>
-        </div>
+      <SidebarHeader className="px-4 py-5 font-heading text-lg font-bold">
+        Shop admin
       </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Navigation</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {navigationItems.map((item) => (
-                <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={pathname === item.href}
-                    tooltip={item.title}
+      <SidebarContent className="px-2">
+        <nav aria-label="Admin">
+          <SidebarMenu>
+            {navigationItems.map((item) => (
+              <SidebarMenuItem key={item.href}>
+                <SidebarMenuButton
+                  asChild
+                  size="lg"
+                  isActive={pathname === item.href}
+                >
+                  <Link
+                    href={item.href}
+                    onClick={() => setOpenMobile(false)}
+                    aria-current={pathname === item.href ? "page" : undefined}
                   >
-                    <Link href={item.href}>
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+                    <item.icon />
+                    <span>{item.title}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </nav>
       </SidebarContent>
+      <SidebarFooter>
+        <LogoutButton className="h-11 justify-start hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
-  )
+  );
 }

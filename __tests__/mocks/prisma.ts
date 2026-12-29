@@ -32,8 +32,12 @@ const prismaMock = {
   trending: createModelMock(),
   user: createModelMock(),
   wishlist: createModelMock(),
-  $transaction: vi.fn((fn: (tx: typeof prismaMock) => Promise<unknown>) =>
-    fn(prismaMock)
+  $transaction: vi.fn(
+    (
+      arg:
+        | ((tx: typeof prismaMock) => Promise<unknown>)
+        | Promise<unknown>[]
+    ) => (typeof arg === "function" ? arg(prismaMock) : Promise.all(arg))
   ),
 };
 

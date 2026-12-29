@@ -25,9 +25,9 @@ describe("Admin Category Actions", () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual(mockCats);
-      expect(prismaMock.category.findMany).toHaveBeenCalledWith({
-        orderBy: { title: "asc" },
-      });
+      expect(prismaMock.category.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ orderBy: { title: "asc" } })
+      );
     });
 
     it("should return error on failure", async () => {

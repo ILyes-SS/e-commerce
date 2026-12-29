@@ -15,6 +15,12 @@ export async function getAllCategories() {
   try {
     await requireAdmin();
     const categories = await prisma.category.findMany({
+      include: {
+        parentCategory: { select: { title: true } },
+        _count: {
+          select: { products: true, brands: true, subcategories: true },
+        },
+      },
       orderBy: { title: "asc" },
     });
     return { success: true, data: categories };
