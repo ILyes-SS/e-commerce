@@ -59,7 +59,7 @@ describe("CartItemComponent", () => {
 
   it("should render the computed price (price × quantity)", () => {
     renderComponent(createMockItem({ price: 1500, quantity: 2 }));
-    expect(screen.getByText("3000 DA")).toBeInTheDocument();
+    expect(screen.getByText("3,000 DA")).toBeInTheDocument();
   });
 
   it("should render the quantity", () => {

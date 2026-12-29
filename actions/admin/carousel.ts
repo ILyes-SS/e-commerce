@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
 export interface CarouselSlideData {
@@ -12,6 +13,7 @@ export interface CarouselSlideData {
 
 export async function getCarouselSlides() {
   try {
+    await requireAdmin();
     const slides = await prisma.carouselSlide.findMany({
       orderBy: { sortOrder: "asc" },
     });
@@ -24,6 +26,7 @@ export async function getCarouselSlides() {
 
 export async function getCarouselSlideById(id: string) {
   try {
+    await requireAdmin();
     const slide = await prisma.carouselSlide.findUnique({
       where: { id },
     });
@@ -36,6 +39,7 @@ export async function getCarouselSlideById(id: string) {
 
 export async function createCarouselSlide(data: CarouselSlideData) {
   try {
+    await requireAdmin();
     const slide = await prisma.carouselSlide.create({
       data: {
         imageUrl: data.imageUrl,
@@ -54,6 +58,7 @@ export async function createCarouselSlide(data: CarouselSlideData) {
 
 export async function updateCarouselSlide(id: string, data: Partial<CarouselSlideData>) {
   try {
+    await requireAdmin();
     const slide = await prisma.carouselSlide.update({
       where: { id },
       data: {
@@ -73,6 +78,7 @@ export async function updateCarouselSlide(id: string, data: Partial<CarouselSlid
 
 export async function deleteCarouselSlide(id: string) {
   try {
+    await requireAdmin();
     await prisma.carouselSlide.delete({
       where: { id },
     });

@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 
 /**
  * If using Fluid compute: Don't put this client in a global variable. Always create a new client within each
@@ -32,15 +33,19 @@ export async function createClient() {
   );
 }
 
-export async function getUser() {
+// Cached per request: the header, page and auth checks all ask for the user.
+export const getUser = cache(async () => {
   const { auth } = await createClient();
 
   const userObject = await auth.getUser();
 
   if (userObject.error) {
-    console.error(userObject.error);
+    // "Session missing" is just a signed-out visitor, not an error worth logging.
+    if (userObject.error.name !== "AuthSessionMissingError") {
+      console.error(userObject.error);
+    }
     return null;
   }
 
   return userObject.data.user;
-}
+});

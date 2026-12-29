@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
 export interface BrandData {
@@ -10,6 +11,7 @@ export interface BrandData {
 
 export async function getBrands() {
   try {
+    await requireAdmin();
     const brands = await prisma.brand.findMany({
       include: {
         category: true,
@@ -28,6 +30,7 @@ export async function getBrands() {
 
 export async function getBrandById(id: string) {
   try {
+    await requireAdmin();
     const brand = await prisma.brand.findUnique({
       where: { id },
       include: {
@@ -43,6 +46,7 @@ export async function getBrandById(id: string) {
 
 export async function getBrandsByCategory(categoryId: string) {
   try {
+    await requireAdmin();
     const brands = await prisma.brand.findMany({
       where: { categoryId },
       orderBy: { title: "asc" },
@@ -56,6 +60,7 @@ export async function getBrandsByCategory(categoryId: string) {
 
 export async function createBrand(data: BrandData) {
   try {
+    await requireAdmin();
     const brand = await prisma.brand.create({
       data: {
         title: data.title,
@@ -72,6 +77,7 @@ export async function createBrand(data: BrandData) {
 
 export async function updateBrand(id: string, data: Partial<BrandData>) {
   try {
+    await requireAdmin();
     const brand = await prisma.brand.update({
       where: { id },
       data: {
@@ -89,6 +95,7 @@ export async function updateBrand(id: string, data: Partial<BrandData>) {
 
 export async function deleteBrand(id: string) {
   try {
+    await requireAdmin();
     await prisma.brand.delete({
       where: { id },
     });

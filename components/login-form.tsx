@@ -60,7 +60,7 @@ export function LoginForm({
         <CardContent>
           <OAuthButton provider="github" />
           <OAuthButton provider="google" /> 
-          <form onSubmit={handleLogin}>
+          <form onSubmit={handleLogin} className="mt-6">
             <div className="flex flex-col gap-6">
               <div className="grid gap-2">
                 <Label htmlFor="email">Email</Label>

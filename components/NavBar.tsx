@@ -1,4 +1,6 @@
-import { getCategories } from "@/actions/category";
+"use client";
+// Client component on purpose: Radix's asChild silently drops links that a
+// server component passes to it lazily.
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -8,35 +10,27 @@ import {
   NavigationMenuTrigger,
 } from "./ui/navigation-menu";
 import Link from "next/link";
-import { Category } from "@/app/generated/prisma/client";
-const NavBar = async () => {
-  const categories = await getCategories();
-  return (
-    <nav className="flex items-center gap-2 px-4 py-3 text-sm">
-      {categories?.map((category) => (
-        <NavigationMenu key={category.id}>
-          <SubNavigation items={[category]} />
-        </NavigationMenu>
-      ))}
-      <Link href="/about-us">About Us</Link>
-      <Link className="ml-2" href="/contact-us">
-        Contact Us
-      </Link>
-    </nav>
-  );
-};
-function SubNavigation({ items }: any) {
-  return (
+import type { getCategories } from "@/actions/category";
+
+export type CategoryTree = Awaited<ReturnType<typeof getCategories>>;
+
+const NavBar = ({ categories }: { categories: CategoryTree }) => (
+  <NavigationMenu className="hidden shrink-0 lg:flex">
     <NavigationMenuList>
-      {items?.map((item: any) => (
-        <NavigationMenuItem key={item.id}>
-          {item.subcategories?.length > 0 ? (
+      {categories?.map((category) => (
+        <NavigationMenuItem key={category.id}>
+          {category.subcategories.length > 0 ? (
             <>
-              <NavigationMenuTrigger>
-                <Link href={`/category/${item.slug}`}>{item.title}</Link>
+              <NavigationMenuTrigger className="bg-transparent capitalize">
+                {category.title}
               </NavigationMenuTrigger>
-              <NavigationMenuContent>
-                {item.subcategories?.map((subcategory: Category) => (
+              <NavigationMenuContent className="min-w-52">
+                <NavigationMenuLink asChild>
+                  <Link href={`/category/${category.slug}`}>
+                    All {category.title}
+                  </Link>
+                </NavigationMenuLink>
+                {category.subcategories.map((subcategory) => (
                   <NavigationMenuLink key={subcategory.id} asChild>
                     <Link href={`/category/${subcategory.slug}`}>
                       {subcategory.title}
@@ -46,13 +40,14 @@ function SubNavigation({ items }: any) {
               </NavigationMenuContent>
             </>
           ) : (
-            <NavigationMenuLink asChild>
-              <Link href={`/category/${item.slug}`}>{item.title}</Link>
+            <NavigationMenuLink asChild className="px-4 font-medium capitalize">
+              <Link href={`/category/${category.slug}`}>{category.title}</Link>
             </NavigationMenuLink>
           )}
         </NavigationMenuItem>
       ))}
     </NavigationMenuList>
-  );
-}
+  </NavigationMenu>
+);
+
 export default NavBar;

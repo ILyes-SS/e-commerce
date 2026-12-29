@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CartItem } from "@/types";
 import { useCart } from "@/store/useCart";
 import { createOrder } from "@/actions/order";
 import { User } from "@supabase/supabase-js";
@@ -27,11 +26,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog";
-import {
-  decreaseItemQuantityDb,
-  increaseItemQuantityDb,
-  removeCartItemDb,
-} from "@/actions/cart";
+import { formatPrice } from "@/lib/utils";
+import Link from "next/link";
 
 interface CheckoutFormProps {
   user: User | null;
@@ -57,6 +53,7 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [orderTotal, setOrderTotal] = useState(0);
   const [orderError, setOrderError] = useState<string | null>(null);
 
   const handleInputChange = (
@@ -64,21 +61,6 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
   ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleIncrease = async (item: CartItem) => {
-    increaseItemQuantity(item.id);
-    await increaseItemQuantityDb(item.prodVariantId, item.cartId);
-  };
-
-  const handleDecrease = async (item: CartItem) => {
-    decreaseItemQuantity(item.id);
-    await decreaseItemQuantityDb(item.prodVariantId, item.cartId);
-  };
-
-  const handleRemove = async (item: CartItem) => {
-    removeFromCart(item.id);
-    await removeCartItemDb(item.prodVariantId, item.cartId);
   };
 
   const calculateSubtotal = () => {
@@ -91,7 +73,7 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
   const selectedWilaya = wilayas.find((w) => w.id === formData.wilayaId);
   const deliveryCost = selectedWilaya?.price || 0;
   const subtotal = calculateSubtotal();
-  const total = subtotal + deliveryCost;
+  const total = Math.round(subtotal + deliveryCost); // rounded as in createOrder
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,22 +92,28 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
     setIsSubmitting(true);
 
     try {
-      const orderData = {
-        name: formData.name,
-        email: formData.email,
-        phone: formData.phone,
-        wilayaId: formData.wilayaId,
-        customerId: user?.id || null,
+      const result = await createOrder({
+        ...formData,
         items: cartItems.map((item) => ({
           prodVariantId: item.prodVariantId,
           quantity: item.quantity,
           priceAtPurchase: item.price,
         })),
-        total: total,
-      };
-
-      await createOrder(orderData);
-      // Clear cart state after successful order
+      });
+      if (!result.success) {
+        setOrderError(result.error);
+        const { prices } = result;
+        if (prices) {
+          setCartItems(
+            cartItems.map((item) => ({
+              ...item,
+              price: prices[item.prodVariantId] ?? item.price,
+            }))
+          );
+        }
+        return;
+      }
+      setOrderTotal(result.order.total);
       setCartItems([]);
       setIsDialogOpen(true);
     } catch (error) {
@@ -136,14 +124,17 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
     }
   };
 
-  const handleDialogClose = () => {
-    setIsDialogOpen(false);
-    router.push("/");
+  // Closing the dialog any way (button, Escape, backdrop) leaves the finished checkout
+  const handleDialogChange = (open: boolean) => {
+    setIsDialogOpen(open);
+    if (!open) router.push("/");
   };
 
   return (
-    <div className="container mx-auto py-8 px-4">
-      <h1 className="text-3xl font-bold mb-8">Checkout</h1>
+    <div className="container py-10">
+      <h1 className="mb-8 text-5xl font-extrabold tracking-tight sm:text-6xl">
+        Checkout
+      </h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Customer Information Form */}
@@ -162,6 +153,7 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
                   <Input
                     id="name"
                     name="name"
+                    autoComplete="name"
                     type="text"
                     required
                     value={formData.name}
@@ -175,6 +167,7 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
                   <Input
                     id="email"
                     name="email"
+                    autoComplete="email"
                     type="email"
                     required
                     value={formData.email}
@@ -188,6 +181,7 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
                   <Input
                     id="phone"
                     name="phone"
+                    autoComplete="tel"
                     type="tel"
                     required
                     value={formData.phone}
@@ -208,22 +202,29 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
                     <option value="">Select a wilaya</option>
                     {wilayas.map((wilaya) => (
                       <option key={wilaya.id} value={wilaya.id}>
-                        {wilaya.name} ({wilaya.price} DA delivery)
+                        {wilaya.name} ({formatPrice(wilaya.price)} delivery)
                       </option>
                     ))}
                   </Select>
                 </div>
 
                 {orderError && (
-                  <p className="text-sm text-red-500">{orderError}</p>
+                  <p
+                    role="alert"
+                    className="text-sm font-medium text-destructive"
+                  >
+                    {orderError}
+                  </p>
                 )}
 
                 <Button
                   type="submit"
-                  className="w-full"
+                  className="h-12 w-full rounded-full text-base"
                   disabled={isSubmitting || cartItems.length === 0}
                 >
-                  {isSubmitting ? "Placing Order..." : "Place Order"}
+                  {isSubmitting
+                    ? "Placing order..."
+                    : `Place order${cartItems.length ? `, ${formatPrice(total)}` : ""}`}
                 </Button>
               </form>
             </CardContent>
@@ -231,7 +232,7 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
         </div>
 
         {/* Order Summary */}
-        <div className="lg:col-span-1">
+        <div className="lg:sticky lg:top-24 lg:col-span-1 lg:self-start">
           <Card>
             <CardHeader>
               <CardTitle>Order Summary</CardTitle>
@@ -248,9 +249,9 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
                     <CartItemComponent
                       key={item.id}
                       item={item}
-                      increaseItemQuantity={() => handleIncrease(item)}
-                      decreaseItemQuantity={() => handleDecrease(item)}
-                      removeFromCart={() => handleRemove(item)}
+                      increaseItemQuantity={increaseItemQuantity}
+                      decreaseItemQuantity={decreaseItemQuantity}
+                      removeFromCart={removeFromCart}
                     />
                   ))
                 )}
@@ -261,17 +262,17 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
                 <div className="border-t pt-4 space-y-2">
                   <div className="flex justify-between">
                     <span>Subtotal</span>
-                    <span>{subtotal.toFixed(0)} DA</span>
+                    <span>{formatPrice(subtotal)}</span>
                   </div>
                   {selectedWilaya && (
                     <div className="flex justify-between">
                       <span>Delivery ({selectedWilaya.name})</span>
-                      <span>{deliveryCost.toFixed(0)} DA</span>
+                      <span>{formatPrice(deliveryCost)}</span>
                     </div>
                   )}
                   <div className="flex justify-between font-bold text-lg border-t pt-2">
                     <span>Total</span>
-                    <span>{total.toFixed(0)} DA</span>
+                    <span>{formatPrice(total)}</span>
                   </div>
                 </div>
               )}
@@ -281,17 +282,24 @@ const CheckoutForm = ({ user, wilayas }: CheckoutFormProps) => {
       </div>
 
       {/* Order Confirmation Dialog */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog open={isDialogOpen} onOpenChange={handleDialogChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Order Confirmed!</DialogTitle>
+            <DialogTitle>Order confirmed</DialogTitle>
             <DialogDescription>
-              Your order has been successfully placed. We will send you a
-              confirmation email shortly.
+              We received your order for {formatPrice(orderTotal)}, delivery
+              included.{" "}
+              {user && (
+                <Link href="/history" className="underline">
+                  Follow it in your order history.
+                </Link>
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button onClick={handleDialogClose}>Continue Shopping</Button>
+            <Button onClick={() => handleDialogChange(false)}>
+              Continue Shopping
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

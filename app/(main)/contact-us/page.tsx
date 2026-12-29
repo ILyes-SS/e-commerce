@@ -1,129 +1,53 @@
-import React from "react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Mail, Phone, MapPin, Clock, Send } from "lucide-react";
+import { Clock, Mail, MapPin, Phone } from "lucide-react";
+import Location from "@/components/Location";
+import { site } from "@/lib/site";
 
 export const metadata = {
-  title: "Contact Us | E-Commerce Store",
+  title: "Contact Us",
   description: "Get in touch with us - we're here to help",
 };
 
-const ContactUsPage = () => {
-  return (
-    <div className="min-h-screen bg-background">
-      {/* Hero Section */}
-      <section className="bg-gradient-to-br from-primary/10 via-background to-secondary/10 py-16 pb-0">
-        <div className="container mx-auto px-4">
-          <div className="max-w-3xl mx-auto text-center space-y-6">
-            <h1 className="text-4xl md:text-5xl font-bold text-foreground">
-              Get in Touch
-            </h1>
-            <p className="text-lg text-muted-foreground">
-              Have a question or need assistance? We're here to help! Reach out
-              to us through any of the channels below.
-            </p>
+const details = [
+  { icon: MapPin, title: "Address", lines: [site.city] },
+  { icon: Phone, title: "Phone", lines: [site.phone] },
+  { icon: Mail, title: "Email", lines: [site.email] },
+  {
+    icon: Clock,
+    title: "Business hours",
+    lines: [
+      "Monday to Friday: 9:00 AM to 6:00 PM",
+      "Saturday: 10:00 AM to 4:00 PM",
+      "Sunday: closed",
+    ],
+  },
+];
+
+const ContactUsPage = () => (
+  <div className="space-y-20 py-10">
+    <section className="container">
+      <h1 className="text-5xl font-extrabold tracking-tight sm:text-7xl">
+        Get in touch
+      </h1>
+      <p className="mt-4 max-w-xl text-lg text-muted-foreground">
+        A question about a size, an order or a delivery? Call or write to us.
+      </p>
+      <dl className="mt-12 grid gap-8 border-t pt-8 sm:grid-cols-2 lg:grid-cols-4">
+        {details.map(({ icon: Icon, title, lines }) => (
+          <div key={title}>
+            <dt className="mb-2 flex items-center gap-2 font-semibold">
+              <Icon className="size-4" /> {title}
+            </dt>
+            {lines.map((line) => (
+              <dd key={line} className="text-muted-foreground">
+                {line}
+              </dd>
+            ))}
           </div>
-        </div>
-      </section>
-
-      {/* Main Content */}
-      <section className="py-7">
-        <div className="container mx-auto px-4">
-          <div className="max-w-3xl mx-auto">
-            <div className="grid grid-cols-1 lg:grid-cols-1 gap-8">
-              {/* Contact Information */}
-              <div className="space-y-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Contact Information</CardTitle>
-                    <CardDescription>
-                      Reach us through these channels
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-6">
-                    <div className="flex items-start gap-4">
-                      <div className="rounded-full bg-primary/10 p-3">
-                        <MapPin className="h-5 w-5 text-primary" />
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-foreground mb-1">
-                          Address
-                        </h3>
-                        <p className="text-sm text-muted-foreground">
-                          123 Commerce Street
-                          <br />
-                          Business District
-                          <br />
-                          City 12345, Country
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-4">
-                      <div className="rounded-full bg-primary/10 p-3">
-                        <Phone className="h-5 w-5 text-primary" />
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-foreground mb-1">
-                          Phone
-                        </h3>
-                        <p className="text-sm text-muted-foreground">
-                          +1 (555) 123-4567
-                          <br />
-                          +1 (555) 123-4568
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-4">
-                      <div className="rounded-full bg-primary/10 p-3">
-                        <Mail className="h-5 w-5 text-primary" />
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-foreground mb-1">
-                          Email
-                        </h3>
-                        <p className="text-sm text-muted-foreground">
-                          support@ecommerce.com
-                          <br />
-                          sales@ecommerce.com
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-4">
-                      <div className="rounded-full bg-primary/10 p-3">
-                        <Clock className="h-5 w-5 text-primary" />
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-foreground mb-1">
-                          Business Hours
-                        </h3>
-                        <p className="text-sm text-muted-foreground">
-                          Monday - Friday: 9:00 AM - 6:00 PM
-                          <br />
-                          Saturday: 10:00 AM - 4:00 PM
-                          <br />
-                          Sunday: Closed
-                        </p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-};
+        ))}
+      </dl>
+    </section>
+    <Location />
+  </div>
+);
 
 export default ContactUsPage;

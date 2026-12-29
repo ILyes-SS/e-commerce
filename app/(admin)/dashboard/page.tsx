@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import prisma from "@/lib/prisma";
+import { redirect } from "next/navigation";
+import { isAdmin } from "@/lib/auth";
 import { 
   DollarSign, 
   ShoppingCart, 
@@ -36,17 +38,6 @@ async function getDashboardStats() {
     },
   });
 
-  // Get today's orders
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  const todayOrders = await prisma.order.count({
-    where: {
-      // Note: You might need to add createdAt field to Order model
-      // For now, we'll use a placeholder
-    },
-  });
-
   // Get recent orders with related data
   const recentOrders = await prisma.order.findMany({
     take: 10,
@@ -77,6 +68,8 @@ async function getDashboardStats() {
 }
 
 export default async function DashboardPage() {
+  // Pages render in parallel with the layout, so its redirect alone would not protect this data.
+  if (!(await isAdmin())) redirect("/");
   const stats = await getDashboardStats();
 
   const statsCards = [

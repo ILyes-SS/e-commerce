@@ -1,10 +1,12 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
 export async function getTrendingProducts() {
   try {
+    await requireAdmin();
     const trending = await prisma.trending.findMany({
       include: {
         product: {
@@ -30,6 +32,7 @@ export async function getTrendingProducts() {
 
 export async function getAvailableProductsForTrending() {
   try {
+    await requireAdmin();
     // Get products that are not already in trending
     const trendingProdIds = await prisma.trending.findMany({
       select: { prodId: true },
@@ -52,6 +55,7 @@ export async function getAvailableProductsForTrending() {
 
 export async function addTrending(prodId: string) {
   try {
+    await requireAdmin();
     const trending = await prisma.trending.create({
       data: {
         prodId,
@@ -70,6 +74,7 @@ export async function addTrending(prodId: string) {
 
 export async function removeTrending(id: string) {
   try {
+    await requireAdmin();
     await prisma.trending.delete({
       where: { id },
     });

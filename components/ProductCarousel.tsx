@@ -1,55 +1,49 @@
 "use client";
-import React from "react";
-import { Swiper, SwiperSlide } from "swiper/react";
-import { Pagination } from "swiper/modules";
-import Image from "next/image";
-import { ProductImage } from "@/app/generated/prisma/client";
-import "swiper/css";
-import "swiper/css/pagination";
+import { useState } from "react";
+import SafeImage from "./SafeImage";
 
 const ProductCarousel = ({
   images,
-  mainImage,
+  name,
 }: {
-  images: ProductImage[];
-  mainImage: string;
+  images: string[];
+  name: string;
 }) => {
+  const [active, setActive] = useState(0);
   return (
-    <div className="max-w-[500px]">
-      <Swiper
-        modules={[Pagination]}
-        spaceBetween={10}
-        slidesPerView={1}
-        autoplay
-        loop={true}
-        pagination={{
-          clickable: true,
-          renderBullet: function (index, className) {
-            return '<span class="' + className + '">' + "</span>";
-          },
-        }}
-      >
-        <SwiperSlide>
-          <Image
-            className="w-full h-full object-cover"
-            src={mainImage}
-            alt={mainImage}
-            width={300}
-            height={400}
-          />
-        </SwiperSlide>
-        {images?.map((image, index) => (
-          <SwiperSlide key={image.id}>
-            <Image
-              className="w-full h-full object-cover"
-              src={image.imageUrl}
-              alt={image.productId + " " + index || ""}
-              width={300}
-              height={400}
-            />
-          </SwiperSlide>
-        ))}
-      </Swiper>
+    <div className="space-y-3">
+      <div className="group relative aspect-[4/5] overflow-hidden rounded-lg bg-secondary">
+        <SafeImage
+          key={images[active]}
+          className="animate-in fade-in object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+          src={images[active]}
+          alt={name}
+          fill
+          priority
+          sizes="(min-width: 1024px) 55vw, 100vw"
+        />
+      </div>
+      {images.length > 1 && (
+        <div className="flex gap-3 overflow-x-auto p-0.5">
+          {images.map((image, index) => (
+            <button
+              key={image}
+              onClick={() => setActive(index)}
+              aria-label={`Show photo ${index + 1}`}
+              aria-current={index === active}
+              className="relative aspect-[4/5] w-20 shrink-0 overflow-hidden rounded-md bg-secondary opacity-60 transition-opacity hover:opacity-100 aria-[current=true]:opacity-100 aria-[current=true]:ring-2 aria-[current=true]:ring-primary"
+            >
+              <SafeImage
+                src={image}
+                alt=""
+                fill
+                sizes="80px"
+                className="object-cover"
+              />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

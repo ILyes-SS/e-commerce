@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 
 export interface ProductData {
@@ -17,6 +18,7 @@ export interface ProductData {
 
 export async function getProducts() {
   try {
+    await requireAdmin();
     const products = await prisma.product.findMany({
       include: {
         category: true,
@@ -39,6 +41,7 @@ export async function getProducts() {
 
 export async function getProductById(id: string) {
   try {
+    await requireAdmin();
     const product = await prisma.product.findUnique({
       where: { id },
       include: {
@@ -61,6 +64,7 @@ export async function getProductById(id: string) {
 
 export async function createProduct(data: ProductData) {
   try {
+    await requireAdmin();
     const product = await prisma.product.create({
       data: {
         name: data.name,
@@ -84,6 +88,7 @@ export async function createProduct(data: ProductData) {
 
 export async function updateProduct(id: string, data: Partial<ProductData>) {
   try {
+    await requireAdmin();
     const product = await prisma.product.update({
       where: { id },
       data: {
@@ -108,6 +113,7 @@ export async function updateProduct(id: string, data: Partial<ProductData>) {
 
 export async function deleteProduct(id: string) {
   try {
+    await requireAdmin();
     await prisma.product.delete({
       where: { id },
     });
@@ -122,6 +128,7 @@ export async function deleteProduct(id: string) {
 // Product Images
 export async function addProductImage(productId: string, imageUrl: string, sortOrder: number) {
   try {
+    await requireAdmin();
     const image = await prisma.productImage.create({
       data: {
         productId,
@@ -139,6 +146,7 @@ export async function addProductImage(productId: string, imageUrl: string, sortO
 
 export async function deleteProductImage(id: string) {
   try {
+    await requireAdmin();
     await prisma.productImage.delete({
       where: { id },
     });

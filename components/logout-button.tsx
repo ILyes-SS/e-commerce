@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { DoorOpen } from "lucide-react";
 
-export function LogoutButton() {
+export function LogoutButton(props: React.ComponentProps<typeof Button>) {
   const router = useRouter();
 
   const logout = async () => {
@@ -15,7 +15,7 @@ export function LogoutButton() {
   };
 
   return (
-    <Button variant={"ghost"} onClick={logout}>
+    <Button variant="ghost" {...props} onClick={logout}>
       <DoorOpen className="h-4 w-4" /> Logout
     </Button>
   );
